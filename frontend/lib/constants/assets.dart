@@ -1,0 +1,10 @@
+class Assets {
+  Assets._();
+
+  static const loading = 'assets/animations/loading.json';
+
+  static const empty = 'assets/images/empty.svg';
+  static const error404 = 'assets/images/404.svg';
+  static const login = 'assets/images/login.svg';
+  static const avatar = 'assets/images/avatar.webp';
+}
