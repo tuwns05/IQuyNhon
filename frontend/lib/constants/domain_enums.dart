@@ -1,5 +1,15 @@
 import 'package:json_annotation/json_annotation.dart';
 
+/// 6 phường/xã thuộc địa bàn TP. Quy Nhơn cũ (nay thuộc tỉnh Gia Lai).
+const List<String> kQuyNhonWards = [
+  'Quy Nhơn',
+  'Quy Nhơn Đông',
+  'Quy Nhơn Tây',
+  'Quy Nhơn Nam',
+  'Quy Nhơn Bắc',
+  'Nhơn Châu',
+];
+
 /// Vai trò người dùng trong hệ thống phản ánh đô thị Quy Nhơn.
 enum UserRole {
   citizen('citizen', 'Công dân'),

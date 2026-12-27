@@ -19,4 +19,22 @@ abstract class AuthUser with _$AuthUser {
 
   factory AuthUser.fromJson(Map<String, Object?> json) =>
       _$AuthUserFromJson(json);
+
+  /// Parses both NestJS camelCase/integer-id responses and legacy snake_case JSON.
+  static AuthUser fromApiJson(Map<String, dynamic> json) {
+    final rawId = json['id'];
+    final rawFullName = json['fullName'] ?? json['full_name'] ?? '';
+    final rawAgencyId = json['agencyId'] ?? json['agency_id'];
+    final rawManagedWard = json['managedWard'] ?? json['managed_ward'];
+
+    return AuthUser(
+      id: rawId == null ? '' : rawId.toString(),
+      fullName: rawFullName.toString(),
+      phone: json['phone']?.toString(),
+      email: json['email']?.toString(),
+      role: UserRole.fromApiValue((json['role'] ?? 'citizen').toString()),
+      agencyId: rawAgencyId?.toString(),
+      managedWard: rawManagedWard?.toString(),
+    );
+  }
 }

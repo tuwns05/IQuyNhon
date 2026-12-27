@@ -1,9 +1,13 @@
 import '../constants/app_strings.dart';
 
 String? notEmptyNameValidator(String? value) {
-  return value == null || value.trim().isEmpty
-      ? AppStrings.validatorRequiredField
-      : null;
+  if (value == null || value.trim().isEmpty) {
+    return AppStrings.validatorRequiredField;
+  }
+  if (value.trim().length < 2) {
+    return 'Họ và tên phải có ít nhất 2 ký tự';
+  }
+  return null;
 }
 
 String? notEmptyEmailOrPhoneValidator(String? value) {
@@ -64,17 +68,45 @@ String? notEmptyPhoneValidator(String? value) {
   return null;
 }
 
-bool isValidPhone(String phone) {
-  final regExp = RegExp(r'^0[0-9]{9}$');
-  return regExp.hasMatch(phone);
+String? optionalPhoneValidator(String? value) {
+  if (value == null || value.trim().isEmpty) {
+    return null;
+  }
+
+  if (!isValidPhone(value.trim())) {
+    return AppStrings.validatorInvalidPhone;
+  }
+
+  return null;
 }
 
+bool isValidPhone(String phone) {
+  final compact = phone.replaceAll(RegExp(r'[\s\-().]'), '');
+  final normalized = compact.startsWith('+84')
+      ? '0${compact.substring(3)}'
+      : (compact.startsWith('84') && compact.length >= 11
+          ? '0${compact.substring(2)}'
+          : compact);
+  final regExp = RegExp(r'^0[0-9]{9}$');
+  return regExp.hasMatch(normalized);
+}
+
+/// Used on Login so any non-empty wrong password hits the backend and triggers
+/// the #062 shake + tries-left feedback.
+String? loginPasswordValidator(String? value) {
+  if (value == null || value.isEmpty) {
+    return AppStrings.validatorRequiredField;
+  }
+  return null;
+}
+
+/// Matches NestJS RegisterDto min length of 8 characters.
 String? passwordValidator(String? value) {
   if (value == null || value.isEmpty) {
     return AppStrings.validatorRequiredField;
   }
 
-  if (value.length < 6) {
+  if (value.length < 8) {
     return AppStrings.validatorPasswordMinLength;
   }
 

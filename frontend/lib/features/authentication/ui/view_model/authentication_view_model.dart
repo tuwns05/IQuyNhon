@@ -1,6 +1,7 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../utils/utils.dart';
+import '../../model/auth_user.dart';
 import '../../repository/authentication_repository.dart';
 import '../state/authentication_state.dart';
 
@@ -32,19 +33,28 @@ class AuthViewModel extends _$AuthViewModel {
     required String identifier,
     required String password,
   }) async {
-    state = const AsyncValue.loading();
+    final user = await authenticateAndDeferCommit(
+      identifier: identifier,
+      password: password,
+    );
+    if (user == null) return false;
+    commitAuthenticatedUser(user);
+    return true;
+  }
+
+  /// Calls POST /auth/login and stores tokens, keeping authState unauthenticated
+  /// until [commitAuthenticatedUser] is called so the #062 success check and
+  /// welcome slide-in transition can play before GoRouter redirects.
+  Future<AuthUser?> authenticateAndDeferCommit({
+    required String identifier,
+    required String password,
+  }) async {
     try {
       final user = await ref.read(authenticationRepositoryProvider).login(
             identifier: identifier,
             password: password,
           );
-      state = AsyncData(
-        AuthenticationState(
-          status: AuthStatus.authenticated,
-          user: user,
-        ),
-      );
-      return true;
+      return user;
     } catch (error) {
       state = AsyncData(
         AuthenticationState(
@@ -52,7 +62,7 @@ class AuthViewModel extends _$AuthViewModel {
           errorMessage: Utils.getErrorMessage(error),
         ),
       );
-      return false;
+      return null;
     }
   }
 
@@ -61,29 +71,40 @@ class AuthViewModel extends _$AuthViewModel {
     required String password,
     String? phone,
     String? email,
+    String? homeWard,
   }) async {
-    state = const AsyncValue.loading();
+    final user = await registerAndDeferCommit(
+      fullName: fullName,
+      password: password,
+      phone: phone,
+      email: email,
+      homeWard: homeWard,
+    );
+    if (user == null) {
+      return state.value?.errorMessage == null;
+    }
+    commitAuthenticatedUser(user);
+    return true;
+  }
+
+  /// Calls POST /auth/register and stores tokens, deferring router redirect
+  /// until [commitAuthenticatedUser] is called.
+  Future<AuthUser?> registerAndDeferCommit({
+    required String fullName,
+    required String password,
+    String? phone,
+    String? email,
+    String? homeWard,
+  }) async {
     try {
       final user = await ref.read(authenticationRepositoryProvider).register(
             fullName: fullName,
             password: password,
             phone: phone,
             email: email,
+            homeWard: homeWard,
           );
-
-      if (user != null) {
-        state = AsyncData(
-          AuthenticationState(
-            status: AuthStatus.authenticated,
-            user: user,
-          ),
-        );
-      } else {
-        state = const AsyncData(
-          AuthenticationState(status: AuthStatus.unauthenticated),
-        );
-      }
-      return true;
+      return user;
     } catch (error) {
       state = AsyncData(
         AuthenticationState(
@@ -91,8 +112,17 @@ class AuthViewModel extends _$AuthViewModel {
           errorMessage: Utils.getErrorMessage(error),
         ),
       );
-      return false;
+      return null;
     }
+  }
+
+  void commitAuthenticatedUser(AuthUser user) {
+    state = AsyncData(
+      AuthenticationState(
+        status: AuthStatus.authenticated,
+        user: user,
+      ),
+    );
   }
 
   Future<void> refreshMe() async {

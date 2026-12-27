@@ -11,11 +11,23 @@ import 'auth_interceptor.dart';
 
 part 'api_client.g.dart';
 
+/// Maps localhost to 10.0.2.2 when running in Android emulator so local NestJS
+/// dev server works across Web, Windows, iOS simulator, and Android emulator.
+String resolveApiBaseUrl(String rawUrl) {
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    final uri = Uri.tryParse(rawUrl);
+    if (uri != null && (uri.host == 'localhost' || uri.host == '127.0.0.1')) {
+      return uri.replace(host: '10.0.2.2').toString();
+    }
+  }
+  return rawUrl;
+}
+
 @Riverpod(keepAlive: true)
 ApiClient apiClient(Ref ref) {
   final tokenStorage = ref.watch(tokenStorageProvider);
   return ApiClient(
-    baseUrl: Env.apiBaseUrl,
+    baseUrl: resolveApiBaseUrl(Env.apiBaseUrl),
     tokenStorage: tokenStorage,
     onUnauthorized: () async {
       await ref.read(authViewModelProvider.notifier).forceLogout();
@@ -48,6 +60,7 @@ class ApiClient {
 
     _dio.interceptors.addAll([
       AuthInterceptor(
+        dio: _dio,
         tokenStorage: tokenStorage,
         onUnauthorized: onUnauthorized,
       ),
@@ -185,6 +198,8 @@ class ApiClient {
         return ForbiddenException(serverMessage ?? AppStrings.forbiddenError);
       case 404:
         return NotFoundException(serverMessage ?? AppStrings.notFoundError);
+      case 409:
+        return ConflictException(serverMessage ?? AppStrings.conflictError);
       case 500:
       case 502:
       case 503:
@@ -196,6 +211,10 @@ class ApiClient {
 
   String? _extractMessage(dynamic data) {
     if (data is Map<String, dynamic>) {
+      final errors = data['errors'];
+      if (errors is List && errors.isNotEmpty) {
+        return errors.map((e) => e.toString()).join(', ');
+      }
       final message = data['message'] ?? data['detail'] ?? data['error'];
       if (message is String && message.trim().isNotEmpty) {
         return message.trim();
@@ -303,6 +322,14 @@ class ForbiddenException implements Exception {
 
 class NotFoundException implements Exception {
   NotFoundException([this.message = AppStrings.notFoundError]);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class ConflictException implements Exception {
+  ConflictException([this.message = AppStrings.conflictError]);
   final String message;
 
   @override

@@ -35,32 +35,61 @@ class AppStrings {
   static const String validatorInvalidPhone =
       'Số điện thoại không hợp lệ (10 số, bắt đầu bằng 0)';
   static const String validatorPasswordMinLength =
-      'Mật khẩu phải có ít nhất 6 ký tự';
+      'Mật khẩu phải có ít nhất 8 ký tự';
   static const String validatorPasswordNotMatch =
       'Mật khẩu xác nhận không khớp';
   static const String validatorRequirePhoneOrEmail =
       'Vui lòng nhập ít nhất số điện thoại hoặc email';
+  static const String conflictError = 'Dữ liệu đã tồn tại trên hệ thống.';
 
   // Authentication
   static const String signIn = 'Đăng nhập';
+  static const String signInChecking = 'Đang kiểm tra';
+  static const String signInSuccess = 'Đã đăng nhập';
   static const String register = 'Đăng ký';
+  static const String registerChecking = 'Đang tạo tài khoản';
+  static const String registerWelcomeTitle = 'Đăng ký thành công';
+  static const String signInWelcomeHeading = 'Chào mừng trở lại';
   static const String signInSubtitle =
-      'Đăng nhập bằng số điện thoại hoặc email để tiếp tục';
+      'Đăng nhập tài khoản Phản ánh đô thị Quy Nhơn';
   static const String registerSubtitle =
       'Tạo tài khoản công dân để gửi và theo dõi phản ánh';
   static const String identifierLabel = 'Số điện thoại hoặc Email';
+  static const String identifierHint = '0901234567 hoặc email@iquynhon.vn';
   static const String fullNameLabel = 'Họ và tên';
+  static const String fullNameHint = 'Nguyễn Văn A';
   static const String phoneLabel = 'Số điện thoại';
+  static const String phoneOptionalLabel = 'Số điện thoại (tùy chọn)';
+  static const String phoneHint = '0901234567';
   static const String emailOptionalLabel = 'Email (tùy chọn)';
+  static const String emailHint = 'email@example.com';
+  static const String homeWardLabel = 'Phường / Xã (tùy chọn)';
+  static const String homeWardPlaceholder = 'Chọn phường / xã đang sinh sống';
   static const String passwordLabel = 'Mật khẩu';
+  static const String passwordHint = 'Nhập mật khẩu';
   static const String confirmPasswordLabel = 'Xác nhận mật khẩu';
+  static const String confirmPasswordHint = 'Nhập lại mật khẩu';
+  static const String showPassword = 'Hiện mật khẩu';
+  static const String hidePassword = 'Ẩn mật khẩu';
+  static const String capsLockOn = 'Đang bật Caps Lock';
+  static const String forgotPassword = 'Quên mật khẩu?';
+  static const String forgotPasswordComingSoon =
+      'Chức năng khôi phục mật khẩu qua OTP sẽ được mở ở Giai đoạn 3.';
+  static const String welcomeGreetingPrefix = 'Chào mừng';
+  static const String continueToApp = 'Tiếp tục vào ứng dụng';
+  static const String useAnotherAccount = 'Dùng tài khoản khác';
+  static const String triesLeftPrefix = 'còn';
+  static const String triesLeftSuffix = 'lần thử';
+  static const String triesExhausted =
+      'Đã hết lượt thử. Vui lòng thử lại sau hoặc đặt lại mật khẩu.';
   static const String noAccountYet = 'Chưa có tài khoản?';
   static const String alreadyHaveAccount = 'Đã có tài khoản?';
   static const String citizenDefaultRoleNote =
-      'Tài khoản đăng ký mới sẽ mặc định có vai trò Công dân.';
+      'Tài khoản mới mặc định có vai trò Công dân.';
   static const String registerSuccess = 'Đăng ký tài khoản thành công.';
   static const String sessionExpired =
       'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+  static const String toggleThemeTooltip = 'Đổi giao diện sáng / tối';
 
   // Profile & Appearances
   static const String profile = 'Tài khoản';

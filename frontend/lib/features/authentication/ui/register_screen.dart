@@ -1,16 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../constants/app_strings.dart';
+import '../../../constants/domain_enums.dart';
 import '../../../extensions/build_context_extension.dart';
 import '../../../routing/routes.dart';
-import '../../../theme/app_colors.dart';
-import '../../../theme/app_theme.dart';
 import '../../../utils/validator.dart';
-import '../../common/ui/widgets/common_text_form_field.dart';
-import '../../common/ui/widgets/primary_button.dart';
+import '../../common/ui/providers/app_theme_mode_provider.dart';
+import '../model/auth_user.dart';
 import 'view_model/authentication_view_model.dart';
+import 'widgets/auth_feedback_card.dart';
+import 'widgets/auth_feedback_theme.dart';
+import 'widgets/auth_input_field.dart';
+import 'widgets/auth_morph_button.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -20,149 +25,426 @@ class RegisterScreen extends ConsumerStatefulWidget {
 }
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
-  final _formKey = GlobalKey<FormState>();
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  final _fullNameFocus = FocusNode();
+  final _phoneFocus = FocusNode();
+  final _emailFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+  final _confirmFocus = FocusNode();
+  final _shakeController = AuthCardShakeController();
+
+  String? _selectedWard;
+  AuthButtonState _buttonState = AuthButtonState.idle;
+  bool _isRegistered = false;
+  AuthUser? _pendingUser;
+
+  String? _fullNameError;
+  String? _phoneError;
+  String? _emailError;
+  String? _passwordError;
+  String? _confirmError;
+  Timer? _transitionTimer;
+
   @override
   void dispose() {
+    _transitionTimer?.cancel();
     _fullNameController.dispose();
     _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _fullNameFocus.dispose();
+    _phoneFocus.dispose();
+    _emailFocus.dispose();
+    _passwordFocus.dispose();
+    _confirmFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_buttonState != AuthButtonState.idle || _isRegistered) return;
     context.hideKeyboard();
-    if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final phone = _phoneController.text.trim();
-    final email = _emailController.text.trim();
+    final fullNameErr = notEmptyNameValidator(_fullNameController.text);
+    final rawPhone = _phoneController.text.trim();
+    final rawEmail = _emailController.text.trim();
+    var phoneErr = optionalPhoneValidator(rawPhone);
+    final emailErr = optionalEmailValidator(rawEmail);
 
-    if (phone.isEmpty && email.isEmpty) {
-      context.showErrorSnackBar(AppStrings.validatorRequirePhoneOrEmail);
+    if (rawPhone.isEmpty && rawEmail.isEmpty) {
+      phoneErr = AppStrings.validatorRequirePhoneOrEmail;
+    }
+
+    final passwordErr = passwordValidator(_passwordController.text);
+    final confirmErr = confirmPasswordValidator(
+      _passwordController.text,
+      _confirmPasswordController.text,
+    );
+
+    if (fullNameErr != null ||
+        phoneErr != null ||
+        emailErr != null ||
+        passwordErr != null ||
+        confirmErr != null) {
+      setState(() {
+        _fullNameError = fullNameErr;
+        _phoneError = phoneErr;
+        _emailError = emailErr;
+        _passwordError = passwordErr;
+        _confirmError = confirmErr;
+      });
+      _shakeController.shake();
       return;
     }
 
-    final success = await ref.read(authViewModelProvider.notifier).register(
+    setState(() {
+      _fullNameError = null;
+      _phoneError = null;
+      _emailError = null;
+      _passwordError = null;
+      _confirmError = null;
+      _buttonState = AuthButtonState.busy;
+    });
+
+    final user = await ref
+        .read(authViewModelProvider.notifier)
+        .registerAndDeferCommit(
           fullName: _fullNameController.text,
-          phone: phone.isEmpty ? null : phone,
-          email: email.isEmpty ? null : email,
+          phone: rawPhone.isEmpty ? null : rawPhone,
+          email: rawEmail.isEmpty ? null : rawEmail,
           password: _passwordController.text,
+          homeWard: _selectedWard,
         );
 
     if (!mounted) return;
-    if (!success) {
-      final message = ref.read(authStateProvider).errorMessage ??
-          AppStrings.unexpectedErrorOccurred;
-      context.showErrorSnackBar(message);
+
+    if (user != null) {
+      setState(() {
+        _pendingUser = user;
+        _buttonState = AuthButtonState.ok;
+      });
+
+      final holdDuration = AuthFeedbackMotion.resolve(
+        context,
+        AuthFeedbackMotion.successHoldDuration,
+      );
+      _transitionTimer?.cancel();
+      if (holdDuration == Duration.zero) {
+        setState(() => _isRegistered = true);
+      } else {
+        _transitionTimer = Timer(holdDuration, () {
+          if (mounted) {
+            setState(() => _isRegistered = true);
+          }
+        });
+      }
       return;
     }
 
-    if (!ref.read(authStateProvider).isAuthenticated) {
-      context.showSuccessSnackBar(AppStrings.registerSuccess);
-      context.go(Routes.login);
-    }
+    final message = ref.read(authStateProvider).errorMessage ??
+        AppStrings.unexpectedErrorOccurred;
+    setState(() {
+      _buttonState = AuthButtonState.idle;
+      _confirmError = message;
+    });
+    _shakeController.shake();
+  }
+
+  void _continueToApp() {
+    _transitionTimer?.cancel();
+    final user = _pendingUser;
+    if (user == null) return;
+    ref.read(authViewModelProvider.notifier).commitAuthenticatedUser(user);
+  }
+
+  Future<void> _useAnotherAccount() async {
+    _transitionTimer?.cancel();
+    await ref.read(authViewModelProvider.notifier).logout();
+    if (!mounted) return;
+    context.go(Routes.login);
+  }
+
+  void _toggleTheme() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    ref
+        .read(appThemeModeProvider.notifier)
+        .updateMode(isDark ? ThemeMode.light : ThemeMode.dark);
   }
 
   @override
   Widget build(BuildContext context) {
-    final isLoading = ref.watch(authViewModelProvider).isLoading;
+    final palette = AuthFeedbackPalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isBusy = _buttonState != AuthButtonState.idle;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(AppStrings.register, style: AppTheme.title20),
-        elevation: 0,
-      ),
+      backgroundColor: palette.page,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  AppStrings.registerSubtitle,
-                  style: AppTheme.body14.copyWith(
-                    color: context.secondaryTextColor,
-                  ),
+        child: Stack(
+          children: [
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  AppStrings.citizenDefaultRoleNote,
-                  style: AppTheme.label12.copyWith(
-                    color: AppColors.blueberry100,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                CommonTextFormField(
-                  label: AppStrings.fullNameLabel,
-                  controller: _fullNameController,
-                  validator: notEmptyNameValidator,
-                ),
-                const SizedBox(height: 16),
-                CommonTextFormField(
-                  label: AppStrings.phoneLabel,
-                  controller: _phoneController,
-                  validator: notEmptyPhoneValidator,
-                ),
-                const SizedBox(height: 16),
-                CommonTextFormField(
-                  label: AppStrings.emailOptionalLabel,
-                  controller: _emailController,
-                  validator: optionalEmailValidator,
-                ),
-                const SizedBox(height: 16),
-                CommonTextFormField(
-                  label: AppStrings.passwordLabel,
-                  controller: _passwordController,
-                  validator: passwordValidator,
-                  isPassword: true,
-                ),
-                const SizedBox(height: 16),
-                CommonTextFormField(
-                  label: AppStrings.confirmPasswordLabel,
-                  controller: _confirmPasswordController,
-                  validator: (value) => confirmPasswordValidator(
-                    _passwordController.text,
-                    value,
-                  ),
-                  isPassword: true,
-                ),
-                const SizedBox(height: 24),
-                PrimaryButton(
-                  text: isLoading ? 'Đang đăng ký...' : AppStrings.register,
-                  isEnable: !isLoading,
-                  onPressed: _submit,
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      AppStrings.alreadyHaveAccount,
-                      style: AppTheme.body14,
-                    ),
-                    TextButton(
-                      onPressed: isLoading ? null : () => context.go(Routes.login),
-                      child: Text(
-                        AppStrings.signIn,
-                        style: AppTheme.title14.copyWith(
-                          color: AppColors.blueberry100,
-                        ),
+                    AuthFeedbackCard(
+                      shakeController: _shakeController,
+                      isSignedIn: _isRegistered,
+                      maxWidth: 400,
+                      minHeight: 580,
+                      welcomeTitlePrefix: AppStrings.registerWelcomeTitle,
+                      welcomeName:
+                          _pendingUser?.fullName ?? AppStrings.defaultUserName,
+                      welcomeSubtitle: _pendingUser == null
+                          ? ''
+                          : '${_pendingUser!.role.label} · ${_pendingUser!.email ?? _pendingUser!.phone ?? ''}',
+                      onContinue: _continueToApp,
+                      onUseAnotherAccount: _useAnotherAccount,
+                      formPane: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: AuthBrandLogo(palette: palette),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            AppStrings.register,
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.9,
+                              color: palette.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            AppStrings.registerSubtitle,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: palette.ink3,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            AppStrings.citizenDefaultRoleNote,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: palette.accent,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          AuthInputField(
+                            label: AppStrings.fullNameLabel,
+                            placeholder: AppStrings.fullNameHint,
+                            controller: _fullNameController,
+                            focusNode: _fullNameFocus,
+                            errorText: _fullNameError,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.name],
+                            enabled: !isBusy,
+                            onChanged: (_) {
+                              if (_fullNameError != null) {
+                                setState(() => _fullNameError = null);
+                              }
+                            },
+                            onSubmitted: (_) => _phoneFocus.requestFocus(),
+                          ),
+                          const SizedBox(height: 12),
+                          AuthInputField(
+                            label: AppStrings.phoneOptionalLabel,
+                            placeholder: AppStrings.phoneHint,
+                            controller: _phoneController,
+                            focusNode: _phoneFocus,
+                            errorText: _phoneError,
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [
+                              AutofillHints.telephoneNumber,
+                            ],
+                            enabled: !isBusy,
+                            onChanged: (_) {
+                              if (_phoneError != null) {
+                                setState(() => _phoneError = null);
+                              }
+                            },
+                            onSubmitted: (_) => _emailFocus.requestFocus(),
+                          ),
+                          const SizedBox(height: 12),
+                          AuthInputField(
+                            label: AppStrings.emailOptionalLabel,
+                            placeholder: AppStrings.emailHint,
+                            controller: _emailController,
+                            focusNode: _emailFocus,
+                            errorText: _emailError,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.email],
+                            enabled: !isBusy,
+                            onChanged: (_) {
+                              if (_emailError != null) {
+                                setState(() => _emailError = null);
+                              }
+                            },
+                            onSubmitted: (_) => _passwordFocus.requestFocus(),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            AppStrings.homeWardLabel,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: palette.ink2,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 52,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            decoration: BoxDecoration(
+                              color: palette.surface2,
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: _selectedWard,
+                                isExpanded: true,
+                                dropdownColor: palette.surface,
+                                hint: Text(
+                                  AppStrings.homeWardPlaceholder,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: palette.ink3,
+                                  ),
+                                ),
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.ink,
+                                ),
+                                items: [
+                                  const DropdownMenuItem<String>(
+                                    value: null,
+                                    child: Text(AppStrings.homeWardPlaceholder),
+                                  ),
+                                  ...kQuyNhonWards.map(
+                                    (ward) => DropdownMenuItem<String>(
+                                      value: ward,
+                                      child: Text(ward),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: isBusy
+                                    ? null
+                                    : (value) {
+                                        setState(() => _selectedWard = value);
+                                      },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          AuthInputField(
+                            label: AppStrings.passwordLabel,
+                            placeholder: AppStrings.passwordHint,
+                            controller: _passwordController,
+                            focusNode: _passwordFocus,
+                            errorText: _passwordError,
+                            isPassword: true,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.newPassword],
+                            enabled: !isBusy,
+                            onChanged: (_) {
+                              if (_passwordError != null) {
+                                setState(() => _passwordError = null);
+                              }
+                            },
+                            onSubmitted: (_) => _confirmFocus.requestFocus(),
+                          ),
+                          const SizedBox(height: 12),
+                          AuthInputField(
+                            label: AppStrings.confirmPasswordLabel,
+                            placeholder: AppStrings.confirmPasswordHint,
+                            controller: _confirmPasswordController,
+                            focusNode: _confirmFocus,
+                            errorText: _confirmError,
+                            isPassword: true,
+                            textInputAction: TextInputAction.done,
+                            autofillHints: const [AutofillHints.newPassword],
+                            enabled: !isBusy,
+                            onChanged: (_) {
+                              if (_confirmError != null) {
+                                setState(() => _confirmError = null);
+                              }
+                            },
+                            onSubmitted: (_) => _submit(),
+                          ),
+                          const SizedBox(height: 22),
+                          AuthMorphButton(
+                            label: AppStrings.register,
+                            busyLabel: AppStrings.registerChecking,
+                            successLabel: AppStrings.registerWelcomeTitle,
+                            state: _buttonState,
+                            onPressed: _submit,
+                          ),
+                        ],
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          AppStrings.alreadyHaveAccount,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: palette.ink2,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: isBusy || _isRegistered
+                              ? null
+                              : () => context.go(Routes.login),
+                          style: TextButton.styleFrom(
+                            foregroundColor: palette.accent,
+                            textStyle: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          child: const Text(AppStrings.signIn),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
-          ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IconButton(
+                tooltip: AppStrings.toggleThemeTooltip,
+                onPressed: _toggleTheme,
+                icon: Icon(
+                  isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                  color: palette.ink2,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
