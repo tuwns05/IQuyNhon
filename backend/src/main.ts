@@ -1,14 +1,13 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { loadAppConfig } from './config/app.config.js';
+import { configureApp } from './app.setup.js';
+import { APP_CONFIG, type AppConfig } from './config/app.config.js';
 
 async function bootstrap() {
-  const config = loadAppConfig();
   const app = await NestFactory.create(AppModule);
+  const config = app.get<AppConfig>(APP_CONFIG);
 
-  // TODO: Enable global prefix when API versioning/routing is finalized:
-  // app.setGlobalPrefix(config.apiPrefix);
-  // TODO: Register global ValidationPipe, exception filters, interceptors, CORS, and Swagger.
+  configureApp(app, config);
 
   await app.listen(config.port);
 }

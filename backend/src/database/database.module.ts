@@ -1,6 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { DatabaseService } from './database.service.js';
 
-// TODO: Configure database connection (e.g. PostgreSQL + Prisma / TypeORM)
-// and register shared data source / repositories.
-@Module({})
+@Global()
+@Module({
+  providers: [DatabaseService],
+  exports: [DatabaseService],
+})
 export class DatabaseModule {}

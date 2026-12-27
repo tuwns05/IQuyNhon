@@ -1,6 +1,27 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
+import { RolesGuard } from '../../common/guards/roles.guard.js';
+import { AuthController } from './auth.controller.js';
+import { AuthRepository } from './auth.repository.js';
+import { AuthService } from './auth.service.js';
+import { TokenService } from './token.service.js';
 
-// TODO: Implement authentication (login, JWT, refresh token, logout)
-// with Passport / @nestjs/jwt and password hashing.
-@Module({})
+@Module({
+  controllers: [AuthController],
+  providers: [
+    TokenService,
+    AuthRepository,
+    AuthService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+  ],
+  exports: [TokenService, AuthRepository, AuthService],
+})
 export class AuthModule {}

@@ -1,6 +1,13 @@
 import { Module } from '@nestjs/common';
+import { AgenciesModule } from '../agencies/agencies.module.js';
+import { UsersController } from './users.controller.js';
+import { UsersRepository } from './users.repository.js';
+import { UsersService } from './users.service.js';
 
-// TODO: Implement user accounts, roles (citizen / staff / admin),
-// and assigned geographic areas (địa bàn phụ trách).
-@Module({})
+@Module({
+  imports: [AgenciesModule],
+  controllers: [UsersController],
+  providers: [UsersRepository, UsersService],
+  exports: [UsersRepository, UsersService],
+})
 export class UsersModule {}
