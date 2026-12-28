@@ -108,9 +108,48 @@ class AppStrings {
   static const String defaultUserName = 'Người dùng';
 
   // Citizen Navigation & Screens
-  static const String navCommunityFeed = 'Bảng tin';
+  static const String brandHeaderTitle = 'iGiaLai';
+  static const String brandHeaderSubtitle = 'Ý kiến & Phản ánh Quy Nhơn';
+  static const String navHome = 'Trang chủ';
+  static const String navCommunityFeed = 'Phản ánh';
   static const String navMyReports = 'Của tôi';
   static const String navCreateReport = 'Gửi mới';
+  static const String navEmergencyCenter = 'Gọi khẩn cấp';
+  static const String searchHomeHint = 'Tìm kiếm tin tức, dịch vụ...';
+  static const String searchReportsHint = 'Tìm kiếm phản ánh, kiến nghị...';
+  static const String mapCardTitle = 'Bản đồ tiện ích & dịch vụ';
+  static const String mapExpandHint = 'Chạm để mở rộng';
+  static const String mapFullscreenTitle = 'Bản đồ sự cố Quy Nhơn';
+  static const String mapFilterAll = 'Tất cả';
+  static const String mapFilterUrgent = 'Khẩn cấp';
+  static const String mapFilterInProgress = 'Đang xử lý';
+  static const String mapFilterResolved = 'Đã giải quyết';
+  static const String quickHealth = 'Y tế';
+  static const String quickTraffic = 'Giao thông';
+  static const String quickAdmin = 'Hành chính';
+  static const String quickReport = 'Phản ánh';
+  static const String newsSectionTitle = 'Bản tin';
+  static const String seeAll = 'Xem tất cả';
+  static const String reportsSectionHeader = 'CÁC VẤN ĐỀ PHẢN ÁNH';
+  static const String statusAll = 'Tất cả';
+  static const String statusPending = 'Chờ duyệt';
+  static const String statusInProgress = 'Đang xử lý';
+  static const String statusResolved = 'Đã giải quyết';
+  static const String viewDetail = 'Xem chi tiết';
+  static const String emptyReportsFiltered =
+      'Không có phản ánh phù hợp với bộ lọc hiện tại.';
+  static const String emergencySheetTitle = 'Hỗ trợ nhanh & Gửi phản ánh';
+  static const String emergencySheetSubtitle =
+      'Ứng dụng không thay thế tổng đài quốc gia. Gọi ngay khi cần cứu hộ khẩn cấp.';
+  static const String createNewReportAction = 'Gửi phản ánh đô thị mới';
+  static const String createNewReportSub =
+      'Chụp ảnh hiện trường, gắn vị trí GPS tại Quy Nhơn';
+  static const String hotline112 = '112 · Cứu nạn';
+  static const String hotline113 = '113 · Công an';
+  static const String hotline114 = '114 · Cứu hỏa';
+  static const String hotline115 = '115 · Cấp cứu';
+  static const String notificationsComingSoon =
+      'Tính năng thông báo đẩy (FCM) sẽ được kết nối ở Giai đoạn 2.';
   static const String communityFeedTitle = 'Bảng tin cộng đồng';
   static const String communityFeedDesc =
       'Danh sách phản ánh đô thị công khai tại khu vực Quy Nhơn sẽ hiển thị tại đây.';
@@ -121,6 +160,15 @@ class AppStrings {
   static const String createReportDesc =
       'Biểu mẫu chụp ảnh, gắn vị trí GPS và gửi phản ánh sẽ được tích hợp ở bước tiếp theo.';
   static const String viewSampleReport = 'Xem phản ánh mẫu (#demo-001)';
+  static const String mapViewLabel = 'Bản đồ';
+  static const String listViewLabel = 'Danh sách';
+  static const String mapSampleReportTitle = 'Hố ga mất nắp';
+  static const String mapSampleReportSnippet =
+      'Đang xử lý · Phường Quy Nhơn';
+  static const String mapSampleUrgentTitle = 'Rò điện đèn chiếu sáng';
+  static const String mapSampleUrgentSnippet =
+      'Khẩn cấp · Đường Nguyễn Huệ';
+  static const String mapOsmAttribution = '© OpenStreetMap contributors';
 
   // Dispatcher Navigation & Screens
   static const String navDashboard = 'Dashboard';

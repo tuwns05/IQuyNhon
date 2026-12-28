@@ -5,6 +5,6 @@ class Assets {
 
   static const empty = 'assets/images/empty.svg';
   static const error404 = 'assets/images/404.svg';
-  static const login = 'assets/images/login.svg';
   static const avatar = 'assets/images/avatar.webp';
+  static const quyNhonHeroBg = 'assets/images/dash_board.webp';
 }
