@@ -174,15 +174,106 @@ class AppStrings {
   static const String navDashboard = 'Dashboard';
   static const String navModeration = 'Kiểm duyệt';
   static const String navManagement = 'Quản trị';
-  static const String dispatcherDashboardTitle = 'Dashboard KPI';
+  static const String dispatcherDashboardTitle = 'Tổng quan Điều phối';
   static const String dispatcherDashboardDesc =
       'Tổng quan số lượng phản ánh, tỷ lệ xử lý đúng hạn và thống kê theo đơn vị.';
-  static const String moderationQueueTitle = 'Hàng đợi kiểm duyệt';
+  static const String agencyPerformanceTitle = 'Hiệu suất 6 đơn vị xử lý';
+  static const String kpiTotalReports = 'Tổng phản ánh';
+  static const String kpiPendingApproval = 'Chờ duyệt';
+  static const String kpiInProgress = 'Đang xử lý';
+  static const String kpiPendingVerification = 'Chờ nghiệm thu';
+  static const String kpiResolved = 'Đã hoàn thành';
+  static const String kpiOverdue = 'Quá hạn';
+  static const String kpiUrgentPending = 'Khẩn cấp chờ duyệt';
+  static const String kpiDuplicateFlagged = 'Cảnh báo trùng';
+  static const String kpiRejected = 'Từ chối';
+  static const String onTimeRateLabel = 'Đúng hạn';
+  static const String assignedLabel = 'Đã giao';
+  static const String resolvedShortLabel = 'Hoàn thành';
+  static const String overdueShortLabel = 'Quá hạn';
+  static const String inProgressShortLabel = 'Đang làm';
+  static const String verificationShortLabel = 'Chờ duyệt KQ';
+
+  // Moderation & Verification
+  static const String moderationQueueTitle = 'Kiểm duyệt & Nghiệm thu';
   static const String moderationQueueDesc =
       'Tiếp nhận, phê duyệt, từ chối và phân công phản ánh cho 6 đơn vị xử lý Quy Nhơn.';
+  static const String tabPendingReports = 'Chờ duyệt';
+  static const String tabVerificationReports = 'Chờ nghiệm thu';
+  static const String searchModerationHint = 'Tìm tiêu đề, địa chỉ...';
+  static const String duplicateWarningTitle = 'Cảnh báo trùng vị trí';
+  static const String duplicateWarningSuffix =
+      'phản ánh khác trong bán kính 50m';
+  static const String approveReport = 'Duyệt & phân công';
+  static const String approveReportTitle = 'Duyệt phản ánh';
+  static const String approveReportSuccess =
+      'Đã duyệt và phân công đơn vị xử lý.';
+  static const String rejectReport = 'Từ chối';
+  static const String rejectReportTitle = 'Từ chối phản ánh';
+  static const String rejectReportSuccess = 'Đã từ chối phản ánh.';
+  static const String selectAgencyLabel = 'Đơn vị phụ trách';
+  static const String selectPriorityLabel = 'Mức độ ưu tiên';
+  static const String selectDueDateLabel = 'Hạn chót xử lý';
+  static const String noteOptionalLabel = 'Ghi chú (tùy chọn)';
+  static const String rejectReasonLabel = 'Lý do từ chối';
+  static const String rejectDetailHint = 'Nhập chi tiết lý do (nếu có)...';
+  static const String verifyPass = 'Chốt đạt';
+  static const String verifyRework = 'Yêu cầu làm lại';
+  static const String verifySheetTitle = 'Nghiệm thu kết quả';
+  static const String verifyPassSuccess =
+      'Đã nghiệm thu đạt và chuyển sang Đã xử lý.';
+  static const String verifyReworkSuccess =
+      'Đã yêu cầu đơn vị xử lý làm lại.';
+  static const String reworkNoteLabel = 'Nội dung cần làm lại';
+  static const String reworkNoteHint =
+      'Ví dụ: Ảnh chụp chưa rõ hiện trường, rác chưa dọn sạch...';
+  static const String reworkNoteRequired =
+      'Vui lòng nhập lý do yêu cầu làm lại.';
+  static const String beforePhotosLabel = 'Ảnh hiện trạng (Trước)';
+  static const String afterPhotosLabel = 'Ảnh cán bộ nộp (Sau)';
+  static const String noPhotosYet = 'Chưa có hình ảnh đính kèm.';
+  static const String emptyPendingQueue =
+      'Không có phản ánh nào đang chờ duyệt.';
+  static const String emptyVerificationQueue =
+      'Không có phản ánh nào đang chờ nghiệm thu.';
+  static const String reportUrgentBadge = 'KHẨN CẤP';
+  static const String retry = 'Thử lại';
+  static const String refresh = 'Làm mới';
+  static const String save = 'Lưu';
+  static const String close = 'Đóng';
+
+  // Admin Management
   static const String adminManagementTitle = 'Quản trị hệ thống';
   static const String adminManagementDesc =
       'Quản lý đơn vị xử lý, danh mục sự cố và phân công địa bàn phường/xã.';
+  static const String tabCategories = 'Danh mục';
+  static const String tabAgencies = 'Đơn vị';
+  static const String tabStaffAccounts = 'Tài khoản';
+  static const String addCategory = 'Thêm danh mục';
+  static const String editCategory = 'Sửa danh mục';
+  static const String categoryNameLabel = 'Tên danh mục sự cố';
+  static const String defaultAgencyLabel = 'Đơn vị mặc định';
+  static const String noDefaultAgency = 'Không gán mặc định';
+  static const String editAgency = 'Cập nhật đơn vị';
+  static const String agencyNameLabel = 'Tên đơn vị';
+  static const String agencyHotlineLabel = 'Đường dây nóng (Hotline)';
+  static const String agencyActiveLabel = 'Đang hoạt động';
+  static const String agencyInactiveLabel = 'Tạm ngưng';
+  static const String addStaffAccount = 'Tạo tài khoản cán bộ';
+  static const String staffRoleLabel = 'Vai trò';
+  static const String staffRoleAgency = 'Cán bộ đơn vị';
+  static const String staffRoleDispatcher = 'Điều phối viên';
+  static const String filterAll = 'Tất cả';
+  static const String filterActive = 'Hoạt động';
+  static const String filterInactive = 'Đã khóa';
+  static const String accountActive = 'Hoạt động';
+  static const String accountLocked = 'Đã khóa';
+  static const String createStaffSuccess = 'Đã tạo tài khoản cán bộ thành công.';
+  static const String updateSuccess = 'Cập nhật thành công.';
+  static const String createCategorySuccess = 'Đã thêm danh mục mới.';
+  static const String emptyCategories = 'Chưa có danh mục sự cố nào.';
+  static const String emptyAgencies = 'Chưa có đơn vị xử lý nào.';
+  static const String emptyUsers = 'Không tìm thấy tài khoản nào.';
 
   // Field Officer Navigation & Screens
   static const String navAssignedTasks = 'Nhiệm vụ';
