@@ -1,23 +1,26 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../constants/app_strings.dart';
+import '../../../constants/domain_enums.dart';
 import '../../../extensions/build_context_extension.dart';
 import '../../../routing/routes.dart';
 import '../../../theme/app_colors.dart';
 import '../../common/ui/widgets/quy_nhon_map_view.dart';
-import '../model/community_report_preview.dart';
+import '../model/feed_models.dart';
+import '../provider/feed_providers.dart';
 import 'fullscreen_map_screen.dart';
 import 'widgets/quy_nhon_hero_header.dart';
 
-enum _FeedFilter { all, pending, inProgress, resolved }
+enum _FeedFilter { all, inProgress, pendingVerification, resolved }
 
-/// Community reports feed modeled after Mockup 1 (`iGiaLai`):
-/// - Scenic hero header with live search
-/// - Status filter chips with live counts (`Tất cả (N)`, `Chờ duyệt (N)`, ...)
-/// - Clean report cards with rounded thumbnail, address, category & status pill
-/// Adapts to a 2-column list + live map split-view on Web / Desktop (`>= 840px`).
-class CommunityFeedScreen extends StatefulWidget {
+/// Community reports feed backed by real `/api/feed/reports` and `/api/feed/map`.
+/// Citizens automatically never receive PENDING/REJECTED/CANCELLED reports.
+class CommunityFeedScreen extends ConsumerStatefulWidget {
   const CommunityFeedScreen({
     super.key,
     this.enableMapTiles = true,
@@ -26,42 +29,47 @@ class CommunityFeedScreen extends StatefulWidget {
   final bool enableMapTiles;
 
   @override
-  State<CommunityFeedScreen> createState() => _CommunityFeedScreenState();
+  ConsumerState<CommunityFeedScreen> createState() =>
+      _CommunityFeedScreenState();
 }
 
-class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
+class _CommunityFeedScreenState extends ConsumerState<CommunityFeedScreen> {
   _FeedFilter _filter = _FeedFilter.all;
   String _searchQuery = '';
-  CommunityReportPreview? _highlighted;
+  Timer? _searchDebounce;
+  int? _highlightedId;
+  late MapBoundsQuery _mapQuery;
 
-  List<CommunityReportPreview> get _filteredReports {
-    final query = _searchQuery.trim().toLowerCase();
-    return kSampleQuyNhonReports.where((report) {
-      final statusMatch = switch (_filter) {
-        _FeedFilter.all => true,
-        _FeedFilter.pending => report.status == PreviewReportStatus.pending,
-        _FeedFilter.inProgress =>
-          report.status == PreviewReportStatus.inProgress,
-        _FeedFilter.resolved => report.status == PreviewReportStatus.resolved,
-      };
-      if (!statusMatch) return false;
-      if (query.isEmpty) return true;
-      return report.title.toLowerCase().contains(query) ||
-          report.address.toLowerCase().contains(query) ||
-          report.categoryName.toLowerCase().contains(query) ||
-          report.wardName.toLowerCase().contains(query);
-    }).toList();
+  @override
+  void initState() {
+    super.initState();
+    _mapQuery = mapBoundsQuery(
+      minLat: kQuyNhonSouthwest.latitude,
+      minLng: kQuyNhonSouthwest.longitude,
+      maxLat: kQuyNhonNortheast.latitude,
+      maxLng: kQuyNhonNortheast.longitude,
+    );
   }
 
-  int _countFor(_FeedFilter filter) {
-    return kSampleQuyNhonReports.where((r) {
-      return switch (filter) {
-        _FeedFilter.all => true,
-        _FeedFilter.pending => r.status == PreviewReportStatus.pending,
-        _FeedFilter.inProgress => r.status == PreviewReportStatus.inProgress,
-        _FeedFilter.resolved => r.status == PreviewReportStatus.resolved,
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  ReportStatus? get _selectedStatus => switch (_filter) {
+        _FeedFilter.all => null,
+        _FeedFilter.inProgress => ReportStatus.inProgress,
+        _FeedFilter.pendingVerification => ReportStatus.pendingVerification,
+        _FeedFilter.resolved => ReportStatus.resolved,
       };
-    }).length;
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      setState(() => _searchQuery = value.trim());
+    });
   }
 
   void _openFullscreenMap() {
@@ -74,123 +82,186 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     );
   }
 
+  void _onMapBoundsChanged(LatLngBounds bounds, double _) {
+    final next = mapBoundsQuery(
+      minLat: bounds.south,
+      minLng: bounds.west,
+      maxLat: bounds.north,
+      maxLng: bounds.east,
+      status: _selectedStatus,
+    );
+    if (next != _mapQuery) {
+      setState(() => _mapQuery = next);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
-    final reports = _filteredReports;
+    final query = feedQuery(
+      status: _selectedStatus,
+      search: _searchQuery,
+    );
+    final feedAsync = ref.watch(feedReportsProvider(query));
+
+    final effectiveMapQuery = mapBoundsQuery(
+      minLat: _mapQuery.minLat,
+      minLng: _mapQuery.minLng,
+      maxLat: _mapQuery.maxLat,
+      maxLng: _mapQuery.maxLng,
+      status: _selectedStatus,
+      limit: _mapQuery.limit,
+    );
+    final mapAsync =
+        isWide ? ref.watch(mapMarkersProvider(effectiveMapQuery)) : null;
 
     return Scaffold(
       backgroundColor: CitizenPalette.canvas(context),
       body: isWide
-          ? _buildWebSplitView(context, reports)
-          : _buildMobileView(context, reports),
+          ? _buildWebSplitView(context, feedAsync, mapAsync!, query)
+          : _buildMobileView(context, feedAsync, query),
     );
   }
 
   Widget _buildMobileView(
     BuildContext context,
-    List<CommunityReportPreview> reports,
+    AsyncValue<FeedReportsPage> feedAsync,
+    FeedQuery feedQuery,
   ) {
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: QuyNhonHeroHeader(
-            searchHint: AppStrings.searchReportsHint,
-            subtitle: AppStrings.brandHeaderSubtitle,
-            height: 224,
-            onSearchChanged: (value) => setState(() => _searchQuery = value),
-            onNotificationTap: () => context.showInfoSnackBar(
-              AppStrings.notificationsComingSoon,
+    final page = feedAsync.value;
+
+    return RefreshIndicator(
+      onRefresh: () async => ref.invalidate(feedReportsProvider(feedQuery)),
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: QuyNhonHeroHeader(
+              searchHint: AppStrings.searchReportsHint,
+              subtitle: AppStrings.brandHeaderSubtitle,
+              height: 224,
+              onSearchChanged: _onSearchChanged,
+              onNotificationTap: () => context.showInfoSnackBar(
+                AppStrings.notificationsComingSoon,
+              ),
+              onGridTap: _openFullscreenMap,
             ),
-            onGridTap: _openFullscreenMap,
           ),
-        ),
-        SliverToBoxAdapter(
-          child: Container(
-            color: CitizenPalette.card(context),
-            padding: const EdgeInsets.fromLTRB(0, 14, 0, 12),
-            child: _buildStatusFilterChips(context),
+          SliverToBoxAdapter(
+            child: Container(
+              color: CitizenPalette.card(context),
+              padding: const EdgeInsets.fromLTRB(0, 14, 0, 12),
+              child: _buildStatusFilterChips(context, page),
+            ),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    AppStrings.reportsSectionHeader,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.4,
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      AppStrings.reportsSectionHeader,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _openFullscreenMap,
+                    style: TextButton.styleFrom(
+                      foregroundColor: CitizenPalette.primaryEmerald,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                    icon: const Icon(Icons.map_outlined, size: 17),
+                    label: const Text(
+                      AppStrings.mapViewLabel,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          feedAsync.when(
+            loading: () => const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (_, __) => SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Không thể tải danh sách phản ánh.',
+                        style: TextStyle(color: context.secondaryTextColor),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        onPressed: () =>
+                            ref.invalidate(feedReportsProvider(feedQuery)),
+                        child: const Text('Thử lại'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            data: (data) {
+              if (data.items.isEmpty) {
+                return SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        AppStrings.emptyReportsFiltered,
+                        style: TextStyle(color: context.secondaryTextColor),
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+                sliver: SliverList.separated(
+                  itemCount: data.items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) => _ReportCard(
+                    report: data.items[index],
+                    isSelected: false,
+                    onTap: () => context.push(
+                      Routes.reportDetailPath(data.items[index].idString),
                     ),
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: _openFullscreenMap,
-                  style: TextButton.styleFrom(
-                    foregroundColor: CitizenPalette.primaryEmerald,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 32),
-                  ),
-                  icon: const Icon(Icons.map_outlined, size: 17),
-                  label: const Text(
-                    AppStrings.mapViewLabel,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
-        ),
-        if (reports.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  AppStrings.emptyReportsFiltered,
-                  style: TextStyle(color: context.secondaryTextColor),
-                ),
-              ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-            sliver: SliverList.separated(
-              itemCount: reports.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, index) => _ReportCard(
-                report: reports[index],
-                isSelected: false,
-                onTap: () =>
-                    context.push(Routes.reportDetailPath(reports[index].id)),
-              ),
-            ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildWebSplitView(
     BuildContext context,
-    List<CommunityReportPreview> reports,
+    AsyncValue<FeedReportsPage> feedAsync,
+    AsyncValue<List<FeedReport>> mapAsync,
+    FeedQuery feedQuery,
   ) {
-    final pins = reports
-        .map(
-          (r) => ReportMapPin(
-            id: r.id,
-            position: r.position,
-            title: r.title,
-            subtitle: r.wardName,
-            isUrgent: r.isUrgent,
-            isResolved: r.status == PreviewReportStatus.resolved,
-            onTap: () => setState(() => _highlighted = r),
-          ),
-        )
+    final page = feedAsync.value;
+    final pins = (mapAsync.value ?? const <FeedReport>[])
+        .map((m) =>
+            m.toMapPin(onTap: () => setState(() => _highlightedId = m.id)))
         .toList();
 
     return Column(
@@ -200,7 +271,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
           subtitle: AppStrings.brandHeaderSubtitle,
           height: 152,
           compact: true,
-          onSearchChanged: (value) => setState(() => _searchQuery = value),
+          onSearchChanged: _onSearchChanged,
           onNotificationTap: () => context.showInfoSnackBar(
             AppStrings.notificationsComingSoon,
           ),
@@ -210,7 +281,6 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Left column: filter chips + scrollable list
               Expanded(
                 flex: 6,
                 child: Column(
@@ -218,7 +288,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
-                      child: _buildStatusFilterChips(context),
+                      child: _buildStatusFilterChips(context, page),
                     ),
                     const Padding(
                       padding: EdgeInsets.fromLTRB(20, 8, 20, 10),
@@ -232,36 +302,62 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                       ),
                     ),
                     Expanded(
-                      child: reports.isEmpty
-                          ? Center(
+                      child: feedAsync.when(
+                        loading: () =>
+                            const Center(child: CircularProgressIndicator()),
+                        error: (_, __) => Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Không thể tải danh sách phản ánh.',
+                                style: TextStyle(
+                                  color: context.secondaryTextColor,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              FilledButton(
+                                onPressed: () => ref.invalidate(
+                                  feedReportsProvider(feedQuery),
+                                ),
+                                child: const Text('Thử lại'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        data: (data) {
+                          if (data.items.isEmpty) {
+                            return Center(
                               child: Text(
                                 AppStrings.emptyReportsFiltered,
                                 style: TextStyle(
                                   color: context.secondaryTextColor,
                                 ),
                               ),
-                            )
-                          : ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                              itemCount: reports.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 10),
-                              itemBuilder: (context, index) {
-                                final item = reports[index];
-                                return _ReportCard(
-                                  report: item,
-                                  isSelected: _highlighted?.id == item.id,
-                                  onTap: () => context.push(
-                                    Routes.reportDetailPath(item.id),
-                                  ),
-                                );
-                              },
-                            ),
+                            );
+                          }
+                          return ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                            itemCount: data.items.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final item = data.items[index];
+                              return _ReportCard(
+                                report: item,
+                                isSelected: _highlightedId == item.id,
+                                onTap: () => context.push(
+                                  Routes.reportDetailPath(item.idString),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),
               ),
-              // Right column: synced live interactive map
               Expanded(
                 flex: 5,
                 child: Padding(
@@ -275,7 +371,18 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                           pins: pins,
                           initialZoom: 13.2,
                           enableTiles: widget.enableMapTiles,
+                          onBoundsChanged: _onMapBoundsChanged,
                         ),
+                        if (mapAsync.isLoading)
+                          const Positioned(
+                            top: 16,
+                            left: 16,
+                            child: SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
                         Positioned(
                           top: 12,
                           right: 12,
@@ -300,21 +407,21 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     );
   }
 
-  Widget _buildStatusFilterChips(BuildContext context) {
+  Widget _buildStatusFilterChips(BuildContext context, FeedReportsPage? page) {
+    final totalAll = page?.totalAcrossStatuses ?? 0;
+    final countInProgress = page?.countForStatus(ReportStatus.inProgress) ?? 0;
+    final countVerify =
+        page?.countForStatus(ReportStatus.pendingVerification) ?? 0;
+    final countResolved = page?.countForStatus(ReportStatus.resolved) ?? 0;
+
     final chips = [
-      (_FeedFilter.all, '${AppStrings.statusAll} (${_countFor(_FeedFilter.all)})'),
-      (
-        _FeedFilter.pending,
-        '${AppStrings.statusPending} (${_countFor(_FeedFilter.pending)})',
-      ),
+      (_FeedFilter.all, '${AppStrings.statusAll} ($totalAll)'),
       (
         _FeedFilter.inProgress,
-        '${AppStrings.statusInProgress} (${_countFor(_FeedFilter.inProgress)})',
+        '${AppStrings.statusInProgress} ($countInProgress)'
       ),
-      (
-        _FeedFilter.resolved,
-        '${AppStrings.statusResolved} (${_countFor(_FeedFilter.resolved)})',
-      ),
+      (_FeedFilter.pendingVerification, 'Chờ nghiệm thu ($countVerify)'),
+      (_FeedFilter.resolved, '${AppStrings.statusResolved} ($countResolved)'),
     ];
 
     return SizedBox(
@@ -359,24 +466,24 @@ class _ReportCard extends StatelessWidget {
     required this.onTap,
   });
 
-  final CommunityReportPreview report;
+  final FeedReport report;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final (badgeBg, badgeFg) = switch (report.status) {
-      PreviewReportStatus.pending => (
+      ReportStatus.resolved || ReportStatus.closed => (
+          CitizenPalette.resolvedBg,
+          CitizenPalette.resolvedFg,
+        ),
+      ReportStatus.pendingVerification || ReportStatus.pending => (
           CitizenPalette.pendingBg,
           CitizenPalette.pendingFg,
         ),
-      PreviewReportStatus.inProgress => (
+      _ => (
           CitizenPalette.progressBg,
           CitizenPalette.progressFg,
-        ),
-      PreviewReportStatus.resolved => (
-          CitizenPalette.resolvedBg,
-          CitizenPalette.resolvedFg,
         ),
     };
 
@@ -406,13 +513,21 @@ class _ReportCard extends StatelessWidget {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: report.thumbnailBg,
+                  color: badgeBg,
                   borderRadius: BorderRadius.circular(12),
                 ),
+                clipBehavior: Clip.antiAlias,
                 child: Stack(
-                  alignment: Alignment.center,
+                  fit: StackFit.expand,
                   children: [
-                    Icon(report.icon, color: iconColor, size: 32),
+                    ReportThumbnail(
+                      url: report.thumbnailUrl,
+                      fallbackIcon: report.isUrgent
+                          ? Icons.warning_amber_rounded
+                          : Icons.location_city_rounded,
+                      fallbackColor: iconColor,
+                      iconSize: 32,
+                    ),
                     if (report.isUrgent)
                       Positioned(
                         top: 6,
@@ -459,7 +574,7 @@ class _ReportCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            '${report.timeAgo} · ${report.categoryName}',
+                            '${report.timeAgoLabel} · ${report.categoryName ?? report.wardName ?? 'Quy Nhơn'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

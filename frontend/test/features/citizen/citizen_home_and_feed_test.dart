@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_mvvm_riverpod/constants/app_strings.dart';
@@ -8,6 +9,8 @@ import 'package:flutter_mvvm_riverpod/constants/domain_enums.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/model/auth_user.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/ui/state/authentication_state.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/ui/view_model/authentication_view_model.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/model/feed_models.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/provider/feed_providers.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_home_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_shell_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/community_feed_screen.dart';
@@ -29,6 +32,96 @@ class _FakeAuthViewModel extends AuthViewModel {
       );
 }
 
+class _FakeFeedRepository implements FeedRepository {
+  final List<FeedReport> _reports = [
+    FeedReport(
+      id: 1,
+      title: 'Hố ga mất nắp đường Nguyễn Tất Thành',
+      lat: 13.7792,
+      lng: 109.2332,
+      address: '124 Nguyễn Tất Thành, Quy Nhơn',
+      wardName: 'Quy Nhơn',
+      status: ReportStatus.inProgress,
+      reportType: ReportType.urgent,
+      categoryName: 'Hạ tầng giao thông',
+      createdAt: DateTime.now().subtract(const Duration(hours: 2)),
+    ),
+    FeedReport(
+      id: 2,
+      title: 'Ổ gà lớn ngập nước đường Lê Hồng Phong',
+      lat: 13.7535,
+      lng: 109.2142,
+      address: '45 Lê Hồng Phong, Quy Nhơn Nam',
+      wardName: 'Quy Nhơn Nam',
+      status: ReportStatus.resolved,
+      categoryName: 'Hạ tầng giao thông',
+      createdAt: DateTime.now().subtract(const Duration(days: 1)),
+    ),
+    FeedReport(
+      id: 3,
+      title: 'Đèn đường không sáng đường Xuân Diệu',
+      lat: 13.7805,
+      lng: 109.2325,
+      address: '80 Xuân Diệu, Quy Nhơn',
+      wardName: 'Quy Nhơn',
+      status: ReportStatus.resolved,
+      categoryName: 'Chiếu sáng công cộng',
+      createdAt: DateTime.now().subtract(const Duration(days: 2)),
+    ),
+  ];
+
+  @override
+  Future<FeedReportsPage> getFeedReports({
+    int page = 1,
+    int limit = 20,
+    ReportStatus? status,
+    String? search,
+    CancelToken? cancelToken,
+  }) async {
+    final q = (search ?? '').trim().toLowerCase();
+    final filtered = _reports.where((r) {
+      if (status != null && r.status != status) return false;
+      if (q.isNotEmpty &&
+          !r.title.toLowerCase().contains(q) &&
+          !r.address.toLowerCase().contains(q)) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    final counts = <String, int>{};
+    for (final r in _reports) {
+      counts[r.status.apiValue] = (counts[r.status.apiValue] ?? 0) + 1;
+    }
+
+    return FeedReportsPage(
+      items: filtered,
+      statusCounts: counts,
+    );
+  }
+
+  @override
+  Future<List<FeedReport>> getMapMarkers({
+    required double minLat,
+    required double minLng,
+    required double maxLat,
+    required double maxLng,
+    ReportStatus? status,
+    ReportType? reportType,
+    int limit = 200,
+    CancelToken? cancelToken,
+  }) async {
+    return _reports.where((r) {
+      if (status != null && r.status != status) return false;
+      if (reportType != null && r.reportType != reportType) return false;
+      return r.lat >= minLat &&
+          r.lat <= maxLat &&
+          r.lng >= minLng &&
+          r.lng <= maxLng;
+    }).toList();
+  }
+}
+
 void main() {
   testWidgets(
       'mobile CitizenHomeScreen taps mini-map card to open FullScreenMapScreen',
@@ -38,10 +131,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: CitizenHomeScreen(
-          enableMapTiles: false,
-          onOpenReportsTab: () {},
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+        ],
+        child: MaterialApp(
+          home: CitizenHomeScreen(
+            enableMapTiles: false,
+            onOpenReportsTab: () {},
+          ),
         ),
       ),
     );
@@ -73,13 +171,18 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      const MaterialApp(
-        home: CommunityFeedScreen(enableMapTiles: false),
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+        ],
+        child: const MaterialApp(
+          home: CommunityFeedScreen(enableMapTiles: false),
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Tất cả (5)'), findsOneWidget);
+    expect(find.textContaining('Tất cả (3)'), findsOneWidget);
     final resolvedChip = find.textContaining('Đã giải quyết (2)');
     final chipScrollable = find.descendant(
       of: find.byType(ListView).first,
@@ -95,6 +198,7 @@ void main() {
     expect(find.textContaining('Hố ga mất nắp'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'Xuân Diệu');
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.textContaining('Đèn đường không sáng'), findsOneWidget);
     expect(find.textContaining('Ổ gà lớn ngập nước'), findsNothing);
@@ -110,6 +214,7 @@ void main() {
       ProviderScope(
         overrides: [
           authViewModelProvider.overrideWith(_FakeAuthViewModel.new),
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
         ],
         child: const MaterialApp(
           home: CitizenShellScreen(enableMapTiles: false),
@@ -134,11 +239,16 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData.dark(),
-        home: CitizenHomeScreen(
-          enableMapTiles: false,
-          onOpenReportsTab: () {},
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+        ],
+        child: MaterialApp(
+          theme: ThemeData.dark(),
+          home: CitizenHomeScreen(
+            enableMapTiles: false,
+            onOpenReportsTab: () {},
+          ),
         ),
       ),
     );
@@ -156,10 +266,15 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: CitizenHomeScreen(
-          enableMapTiles: false,
-          onOpenReportsTab: () {},
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+        ],
+        child: MaterialApp(
+          home: CitizenHomeScreen(
+            enableMapTiles: false,
+            onOpenReportsTab: () {},
+          ),
         ),
       ),
     );

@@ -49,17 +49,16 @@ class UserRoleConverter implements JsonConverter<UserRole, String> {
   String toJson(UserRole object) => object.apiValue;
 }
 
-/// 9 trạng thái vòng đời của một phản ánh đô thị.
+/// 8 trạng thái vòng đời của một phản ánh đô thị (đồng bộ backend enums.ts).
 enum ReportStatus {
-  pendingApproval('PENDING_APPROVAL', 'Chờ duyệt'),
-  cancelled('CANCELLED', 'Đã hủy'),
-  rejected('REJECTED', 'Bị từ chối'),
+  pending('PENDING', 'Chờ duyệt'),
   inProgress('IN_PROGRESS', 'Đang xử lý'),
-  returned('RETURNED', 'Trả lại'),
   pendingVerification('PENDING_VERIFICATION', 'Chờ nghiệm thu'),
   resolved('RESOLVED', 'Đã xử lý'),
+  closed('CLOSED', 'Đã đóng'),
   reopened('REOPENED', 'Mở lại'),
-  closed('CLOSED', 'Đã đóng');
+  rejected('REJECTED', 'Bị từ chối'),
+  cancelled('CANCELLED', 'Đã hủy');
 
   const ReportStatus(this.apiValue, this.label);
 
@@ -133,14 +132,15 @@ class ReportPriorityConverter implements JsonConverter<ReportPriority, String> {
   String toJson(ReportPriority object) => object.apiValue;
 }
 
-/// 6 đơn vị xử lý sự cố đô thị tại Quy Nhơn.
+/// 7 đơn vị xử lý sự cố đô thị & cứu hộ tại Quy Nhơn (đồng bộ backend enums.ts).
 enum AgencyCode {
   env('ENV', 'Môi trường đô thị'),
-  traffic('TRAFFIC', 'Giao thông vận tải'),
+  traffic('TRAFFIC', 'Giao thông và hạ tầng đường bộ'),
   lighting('LIGHTING', 'Chiếu sáng công cộng'),
-  water('WATER', 'Cấp thoát nước'),
-  greenery('GREENERY', 'Cây xanh đô thị'),
-  urbanOrder('URBAN_ORDER', 'Trật tự đô thị');
+  water('WATER', 'Cấp thoát nước đô thị'),
+  greenery('GREENERY', 'Cây xanh công viên'),
+  urbanOrder('URBAN_ORDER', 'Trật tự đô thị'),
+  rescue('RESCUE', 'Đội cứu hộ phường/xã');
 
   const AgencyCode(this.apiValue, this.label);
 
@@ -173,4 +173,32 @@ class AgencyCodeConverter implements JsonConverter<AgencyCode, String> {
 
   @override
   String toJson(AgencyCode object) => object.apiValue;
+}
+
+/// Phân loại phản ánh thường / khẩn cấp.
+enum ReportType {
+  normal('NORMAL', 'Thường'),
+  urgent('URGENT', 'Khẩn cấp');
+
+  const ReportType(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+
+  static ReportType fromApiValue(String value) {
+    final normalized = value.trim().toUpperCase();
+    return ReportType.values.firstWhere(
+      (type) => type.apiValue == normalized,
+      orElse: () => throw ArgumentError('Unknown ReportType: $value'),
+    );
+  }
+
+  static ReportType? tryFromApiValue(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    final normalized = value.trim().toUpperCase();
+    for (final type in ReportType.values) {
+      if (type.apiValue == normalized) return type;
+    }
+    return null;
+  }
 }

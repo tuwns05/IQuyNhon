@@ -15,18 +15,17 @@ void main() {
   });
 
   group('ReportStatus', () {
-    test('contains all 9 expected statuses', () {
-      expect(ReportStatus.values.length, 9);
+    test('contains all 8 backend-aligned statuses', () {
+      expect(ReportStatus.values.length, 8);
       const expectedApiValues = [
-        'PENDING_APPROVAL',
-        'CANCELLED',
-        'REJECTED',
+        'PENDING',
         'IN_PROGRESS',
-        'RETURNED',
         'PENDING_VERIFICATION',
         'RESOLVED',
-        'REOPENED',
         'CLOSED',
+        'REOPENED',
+        'REJECTED',
+        'CANCELLED',
       ];
       expect(
         ReportStatus.values.map((e) => e.apiValue).toList(),
@@ -53,11 +52,19 @@ void main() {
   });
 
   group('AgencyCode', () {
-    test('contains all 6 Quy Nhon agency codes', () {
-      expect(AgencyCode.values.length, 6);
+    test('contains all 7 Quy Nhon agency codes including RESCUE', () {
+      expect(AgencyCode.values.length, 7);
       expect(
         AgencyCode.values.map((e) => e.apiValue).toList(),
-        ['ENV', 'TRAFFIC', 'LIGHTING', 'WATER', 'GREENERY', 'URBAN_ORDER'],
+        [
+          'ENV',
+          'TRAFFIC',
+          'LIGHTING',
+          'WATER',
+          'GREENERY',
+          'URBAN_ORDER',
+          'RESCUE',
+        ],
       );
       for (final code in AgencyCode.values) {
         expect(AgencyCode.fromApiValue(code.apiValue), code);
