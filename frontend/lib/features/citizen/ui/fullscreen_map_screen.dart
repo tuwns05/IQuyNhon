@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../constants/app_strings.dart';
+import '../../../constants/domain_enums.dart';
 import '../../../extensions/build_context_extension.dart';
 import '../../../routing/routes.dart';
 import '../../../theme/app_colors.dart';
 import '../../common/ui/widgets/quy_nhon_map_view.dart';
-import '../model/community_report_preview.dart';
+import '../model/feed_models.dart';
+import '../provider/feed_providers.dart';
 import 'widgets/quy_nhon_hero_header.dart';
 
 enum FullscreenMapFilter {
@@ -20,33 +23,36 @@ enum FullscreenMapFilter {
   final String label;
 }
 
-/// Fullscreen interactive OpenStreetMap view opened when tapping the mini-map
-/// card on Home or the map button on Community Feed (FR-BD03, FR-BD04, FR-BD05).
-class FullScreenMapScreen extends StatefulWidget {
+/// Fullscreen interactive OpenStreetMap view backed by live `/api/feed/map`:
+/// - Automatically reloads markers for the current visible bounding box
+/// - Clusters nearby markers when zoomed out
+/// - Displays report thumbnail directly on each pin
+class FullScreenMapScreen extends ConsumerStatefulWidget {
   const FullScreenMapScreen({
     super.key,
     this.initialFilter = FullscreenMapFilter.all,
-    this.reports = kSampleQuyNhonReports,
     this.enableTiles = true,
   });
 
   final FullscreenMapFilter initialFilter;
-  final List<CommunityReportPreview> reports;
   final bool enableTiles;
 
   @override
-  State<FullScreenMapScreen> createState() => _FullScreenMapScreenState();
+  ConsumerState<FullScreenMapScreen> createState() =>
+      _FullScreenMapScreenState();
 }
 
-class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
+class _FullScreenMapScreenState extends ConsumerState<FullScreenMapScreen> {
   final MapController _mapController = MapController();
   late FullscreenMapFilter _filter;
-  CommunityReportPreview? _selectedReport;
+  FeedReport? _selectedReport;
+  late LatLngBounds _visibleBounds;
 
   @override
   void initState() {
     super.initState();
     _filter = widget.initialFilter;
+    _visibleBounds = kQuyNhonBounds;
   }
 
   @override
@@ -55,17 +61,24 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
     super.dispose();
   }
 
-  List<CommunityReportPreview> get _filteredReports {
-    return widget.reports.where((report) {
-      return switch (_filter) {
-        FullscreenMapFilter.all => true,
-        FullscreenMapFilter.urgent => report.isUrgent,
-        FullscreenMapFilter.inProgress =>
-          report.status == PreviewReportStatus.inProgress,
-        FullscreenMapFilter.resolved =>
-          report.status == PreviewReportStatus.resolved,
-      };
-    }).toList();
+  MapBoundsQuery get _currentQuery {
+    return mapBoundsQuery(
+      minLat: _visibleBounds.south,
+      minLng: _visibleBounds.west,
+      maxLat: _visibleBounds.north,
+      maxLng: _visibleBounds.east,
+      status: switch (_filter) {
+        FullscreenMapFilter.inProgress => ReportStatus.inProgress,
+        FullscreenMapFilter.resolved => ReportStatus.resolved,
+        _ => null,
+      },
+      reportType:
+          _filter == FullscreenMapFilter.urgent ? ReportType.urgent : null,
+    );
+  }
+
+  void _onBoundsChanged(LatLngBounds bounds, double _) {
+    setState(() => _visibleBounds = bounds);
   }
 
   void _zoomBy(double delta) {
@@ -80,19 +93,12 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredReports;
-    final pins = filtered
+    final query = _currentQuery;
+    final mapAsync = ref.watch(mapMarkersProvider(query));
+    final markers = mapAsync.value ?? const <FeedReport>[];
+    final pins = markers
         .map(
-          (r) => ReportMapPin(
-            id: r.id,
-            position: r.position,
-            title: r.title,
-            subtitle: r.wardName,
-            isUrgent: r.isUrgent,
-            isResolved: r.status == PreviewReportStatus.resolved,
-            onTap: () => setState(() => _selectedReport = r),
-          ),
-        )
+            (m) => m.toMapPin(onTap: () => setState(() => _selectedReport = m)))
         .toList();
 
     return Scaffold(
@@ -104,6 +110,7 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                 mapController: _mapController,
                 pins: pins,
                 enableTiles: widget.enableTiles,
+                onBoundsChanged: _onBoundsChanged,
                 onTap: (_, __) {
                   if (_selectedReport != null) {
                     setState(() => _selectedReport = null);
@@ -111,8 +118,6 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                 },
               ),
             ),
-            // Subtle top scrim so floating controls stay legible over map tiles
-            // without intercepting pan/zoom gestures underneath.
             Positioned(
               top: 0,
               left: 0,
@@ -133,7 +138,6 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                 ),
               ),
             ),
-            // Top floating navigation & filter bar
             Positioned(
               top: 0,
               left: 0,
@@ -169,14 +173,28 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                                   horizontal: 14,
                                   vertical: 12,
                                 ),
-                                child: Text(
-                                  '${AppStrings.mapFullscreenTitle} (${filtered.length})',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${AppStrings.mapFullscreenTitle} (${markers.length})',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    if (mapAsync.isLoading)
+                                      const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -223,11 +241,49 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                         },
                       ),
                     ),
+                    if (mapAsync.hasError)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: Material(
+                          color: AppColors.rambutan100,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                const Expanded(
+                                  child: Text(
+                                    'Không thể tải dữ liệu bản đồ.',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      ref.invalidate(mapMarkersProvider(query)),
+                                  child: const Text(
+                                    'Thử lại',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
-            // Compact pin legend pill at bottom-left when no pin is selected (FR-BD01)
             if (_selectedReport == null)
               Positioned(
                 left: 12,
@@ -238,7 +294,8 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Material(
-                      color: CitizenPalette.card(context).withValues(alpha: 0.94),
+                      color:
+                          CitizenPalette.card(context).withValues(alpha: 0.94),
                       elevation: 3,
                       borderRadius: BorderRadius.circular(999),
                       child: Padding(
@@ -270,7 +327,6 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                   ),
                 ),
               ),
-            // Zoom & recenter controls at bottom-right above OSM attribution
             Positioned(
               right: 12,
               bottom: _selectedReport == null ? 56 : 196,
@@ -300,7 +356,6 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                 ),
               ),
             ),
-            // Bottom summary card when tapping a pin (FR-BD03)
             if (_selectedReport != null)
               Positioned(
                 left: 12,
@@ -316,7 +371,7 @@ class _FullScreenMapScreenState extends State<FullScreenMapScreen> {
                         onClose: () => setState(() => _selectedReport = null),
                         onOpenDetail: () {
                           context.push(
-                            Routes.reportDetailPath(_selectedReport!.id),
+                            Routes.reportDetailPath(_selectedReport!.idString),
                           );
                         },
                       ),
@@ -407,7 +462,7 @@ class _PinSummaryCard extends StatelessWidget {
     required this.onOpenDetail,
   });
 
-  final CommunityReportPreview report;
+  final FeedReport report;
   final VoidCallback onClose;
   final VoidCallback onOpenDetail;
 
@@ -415,9 +470,14 @@ class _PinSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final badgeColor = report.isUrgent
         ? AppColors.rambutan100
-        : (report.status == PreviewReportStatus.resolved
+        : (report.isResolved
             ? CitizenPalette.resolvedFg
             : CitizenPalette.progressFg);
+    final badgeBg = report.isUrgent
+        ? AppColors.rambutan100.withValues(alpha: 0.14)
+        : (report.isResolved
+            ? CitizenPalette.resolvedBg
+            : CitizenPalette.progressBg);
 
     return Material(
       color: CitizenPalette.card(context),
@@ -435,10 +495,18 @@ class _PinSummaryCard extends StatelessWidget {
                   width: 56,
                   height: 56,
                   decoration: BoxDecoration(
-                    color: report.thumbnailBg,
+                    color: badgeBg,
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(report.icon, color: badgeColor, size: 28),
+                  clipBehavior: Clip.antiAlias,
+                  child: ReportThumbnail(
+                    url: report.thumbnailUrl,
+                    fallbackIcon: report.isUrgent
+                        ? Icons.warning_amber_rounded
+                        : Icons.location_on_rounded,
+                    fallbackColor: badgeColor,
+                    iconSize: 28,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -456,7 +524,7 @@ class _PinSummaryCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${report.wardName} · ${report.timeAgo}',
+                        '${report.wardName ?? 'Quy Nhơn'} · ${report.timeAgoLabel}',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: context.secondaryTextColor,

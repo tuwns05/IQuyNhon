@@ -1,19 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../constants/app_strings.dart';
+import '../../../constants/domain_enums.dart';
 import '../../../extensions/build_context_extension.dart';
+import '../../../routing/routes.dart';
+import '../../../theme/app_colors.dart';
 import '../../common/ui/widgets/quy_nhon_map_view.dart';
-import '../model/community_report_preview.dart';
+import '../model/feed_models.dart';
+import '../provider/feed_providers.dart';
 import 'fullscreen_map_screen.dart';
 import 'widgets/quy_nhon_hero_header.dart';
 
-/// Citizen home screen modeled after Mockup 2 (`iGiaLai`):
+/// Citizen home screen:
 /// - Scenic hero banner with search bar
-/// - "Bản đồ tiện ích & dịch vụ" preview card — tapping opens [FullScreenMapScreen]
-/// - 4 quick utility pills (`Y tế`, `Giao thông`, `Hành chính`, `Phản ánh`)
-/// - "Bản tin" card with latest Quy Nhon updates
+/// - Live "Bản đồ tiện ích & dịch vụ" preview card backed by `/api/feed/map`
+/// - Quick utility pills
+/// - Live "Bản tin" card backed by `/api/feed/reports`
 /// Adapts to a 2-column centered layout on Web / Desktop (`>= 840px`).
-class CitizenHomeScreen extends StatefulWidget {
+class CitizenHomeScreen extends ConsumerStatefulWidget {
   const CitizenHomeScreen({
     super.key,
     required this.onOpenReportsTab,
@@ -24,22 +33,37 @@ class CitizenHomeScreen extends StatefulWidget {
   final bool enableMapTiles;
 
   @override
-  State<CitizenHomeScreen> createState() => _CitizenHomeScreenState();
+  ConsumerState<CitizenHomeScreen> createState() => _CitizenHomeScreenState();
 }
 
-class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
+class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
   String _searchQuery = '';
+  Timer? _searchDebounce;
+  late MapBoundsQuery _mapQuery;
 
-  List<CommunityNewsItem> get _filteredNews {
-    final q = _searchQuery.trim().toLowerCase();
-    if (q.isEmpty) return kSampleQuyNhonNews;
-    return kSampleQuyNhonNews
-        .where(
-          (item) =>
-              item.title.toLowerCase().contains(q) ||
-              item.tag.toLowerCase().contains(q),
-        )
-        .toList();
+  @override
+  void initState() {
+    super.initState();
+    _mapQuery = mapBoundsQuery(
+      minLat: kQuyNhonSouthwest.latitude,
+      minLng: kQuyNhonSouthwest.longitude,
+      maxLat: kQuyNhonNortheast.latitude,
+      maxLng: kQuyNhonNortheast.longitude,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      setState(() => _searchQuery = value.trim());
+    });
   }
 
   void _openFullScreenMap([
@@ -55,69 +79,91 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
     );
   }
 
-  List<ReportMapPin> _previewPins() {
-    return kSampleQuyNhonReports
-        .map(
-          (r) => ReportMapPin(
-            id: r.id,
-            position: r.position,
-            title: r.title,
-            isUrgent: r.isUrgent,
-            isResolved: r.status == PreviewReportStatus.resolved,
-            onTap: _openFullScreenMap,
-          ),
-        )
-        .toList();
+  void _onMapBoundsChanged(LatLngBounds bounds, double _) {
+    final next = mapBoundsQuery(
+      minLat: bounds.south,
+      minLng: bounds.west,
+      maxLat: bounds.north,
+      maxLng: bounds.east,
+    );
+    if (next != _mapQuery) {
+      setState(() => _mapQuery = next);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
+    final query = feedQuery(limit: 5, search: _searchQuery);
+    final feedAsync = ref.watch(feedReportsProvider(query));
+    final mapAsync = ref.watch(mapMarkersProvider(_mapQuery));
 
     return Scaffold(
       backgroundColor: CitizenPalette.canvas(context),
-      body: isWide ? _buildWebLayout(context) : _buildMobileLayout(context),
+      body: isWide
+          ? _buildWebLayout(context, feedAsync, mapAsync, query)
+          : _buildMobileLayout(context, feedAsync, mapAsync, query),
     );
   }
 
-  Widget _buildMobileLayout(BuildContext context) {
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              QuyNhonHeroHeader(
-                searchHint: AppStrings.searchHomeHint,
-                onSearchChanged: (value) =>
-                    setState(() => _searchQuery = value),
-                onNotificationTap: () => context.showInfoSnackBar(
-                  AppStrings.notificationsComingSoon,
+  Widget _buildMobileLayout(
+    BuildContext context,
+    AsyncValue<FeedReportsPage> feedAsync,
+    AsyncValue<List<FeedReport>> mapAsync,
+    FeedQuery feedQuery,
+  ) {
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(feedReportsProvider(feedQuery));
+        ref.invalidate(mapMarkersProvider(_mapQuery));
+      },
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                QuyNhonHeroHeader(
+                  searchHint: AppStrings.searchHomeHint,
+                  onSearchChanged: _onSearchChanged,
+                  onNotificationTap: () => context.showInfoSnackBar(
+                    AppStrings.notificationsComingSoon,
+                  ),
+                  onGridTap: _openFullScreenMap,
                 ),
-                onGridTap: _openFullScreenMap,
-              ),
-              Padding(
-                padding: EdgeInsets.only(
-                  top: MediaQuery.paddingOf(context).top + 206,
-                  left: 16,
-                  right: 16,
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: MediaQuery.paddingOf(context).top + 206,
+                    left: 16,
+                    right: 16,
+                  ),
+                  child: _buildMapCard(
+                    context,
+                    height: 186,
+                    interactive: false,
+                    mapAsync: mapAsync,
+                  ),
                 ),
-                child: _buildMapCard(context, height: 186, interactive: false),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-            child: _buildNewsCard(context),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              child: _buildLatestReportsCard(context, feedAsync, feedQuery),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildWebLayout(BuildContext context) {
+  Widget _buildWebLayout(
+    BuildContext context,
+    AsyncValue<FeedReportsPage> feedAsync,
+    AsyncValue<List<FeedReport>> mapAsync,
+    FeedQuery feedQuery,
+  ) {
     return Column(
       children: [
         QuyNhonHeroHeader(
@@ -125,7 +171,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
           subtitle: AppStrings.brandHeaderSubtitle,
           height: 164,
           compact: true,
-          onSearchChanged: (value) => setState(() => _searchQuery = value),
+          onSearchChanged: _onSearchChanged,
           onNotificationTap: () => context.showInfoSnackBar(
             AppStrings.notificationsComingSoon,
           ),
@@ -146,7 +192,8 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                         children: [
                           _buildQuickActionsCard(context),
                           const SizedBox(height: 16),
-                          _buildNewsCard(context),
+                          _buildLatestReportsCard(
+                              context, feedAsync, feedQuery),
                         ],
                       ),
                     ),
@@ -157,6 +204,7 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                         context,
                         height: 460,
                         interactive: true,
+                        mapAsync: mapAsync,
                       ),
                     ),
                   ],
@@ -173,8 +221,11 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
     BuildContext context, {
     required double height,
     required bool interactive,
+    required AsyncValue<List<FeedReport>> mapAsync,
   }) {
-    final pins = _previewPins();
+    final pins = (mapAsync.value ?? const <FeedReport>[])
+        .map((m) => m.toMapPin(onTap: _openFullScreenMap))
+        .toList();
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -236,7 +287,18 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
                     interactive: interactive,
                     showAttribution: interactive,
                     enableTiles: widget.enableMapTiles,
+                    onBoundsChanged: interactive ? _onMapBoundsChanged : null,
                   ),
+                  if (mapAsync.isLoading)
+                    const Positioned(
+                      top: 10,
+                      left: 10,
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
                   if (!interactive)
                     Positioned.fill(
                       child: Material(
@@ -373,9 +435,11 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
     );
   }
 
-  Widget _buildNewsCard(BuildContext context) {
-    final news = _filteredNews;
-
+  Widget _buildLatestReportsCard(
+    BuildContext context,
+    AsyncValue<FeedReportsPage> feedAsync,
+    FeedQuery feedQuery,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -412,114 +476,166 @@ class _CitizenHomeScreenState extends State<CitizenHomeScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          if (news.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Center(
-                child: Text(
-                  AppStrings.emptyReportsFiltered,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: context.secondaryTextColor,
-                  ),
-                ),
-              ),
-            )
-          else
-            ...List.generate(news.length, (index) {
-              final item = news[index];
-              return Column(
+          feedAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (_, __) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Column(
                 children: [
-                  if (index > 0)
-                    Divider(
-                      height: 20,
-                      color: CitizenPalette.border(context),
+                  Text(
+                    'Không thể tải bản tin phản ánh.',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: context.secondaryTextColor,
                     ),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => context.showInfoSnackBar(item.title),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: item.iconBg,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              item.icon,
-                              color: item.tagColor,
-                              size: 24,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Text(
-                                      item.timeAgo,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: context.secondaryTextColor,
-                                      ),
-                                    ),
-                                    Text(
-                                      '•',
-                                      style: TextStyle(
-                                        color: context.secondaryTextColor,
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: item.tagBg,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        item.tag,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: item.tagColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () =>
+                        ref.invalidate(feedReportsProvider(feedQuery)),
+                    child: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ),
+            data: (page) {
+              if (page.items.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Center(
+                    child: Text(
+                      AppStrings.emptyReportsFiltered,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: context.secondaryTextColor,
                       ),
                     ),
                   ),
-                ],
+                );
+              }
+              return Column(
+                children: List.generate(page.items.length, (index) {
+                  final item = page.items[index];
+                  final (tagBg, tagFg) = _statusColors(item);
+                  return Column(
+                    children: [
+                      if (index > 0)
+                        Divider(
+                          height: 20,
+                          color: CitizenPalette.border(context),
+                        ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => context
+                            .push(Routes.reportDetailPath(item.idString)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: tagBg,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: ReportThumbnail(
+                                  url: item.thumbnailUrl,
+                                  fallbackIcon: item.isUrgent
+                                      ? Icons.warning_amber_rounded
+                                      : Icons.campaign_outlined,
+                                  fallbackColor: tagFg,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          item.timeAgoLabel,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: context.secondaryTextColor,
+                                          ),
+                                        ),
+                                        Text(
+                                          '•',
+                                          style: TextStyle(
+                                            color: context.secondaryTextColor,
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: tagBg,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.categoryName ??
+                                                item.status.label,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: tagFg,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }),
               );
-            }),
+            },
+          ),
         ],
       ),
     );
+  }
+
+  (Color, Color) _statusColors(FeedReport item) {
+    if (item.isUrgent) {
+      return (
+        AppColors.rambutan100.withValues(alpha: 0.14),
+        AppColors.rambutan100,
+      );
+    }
+    if (item.status == ReportStatus.resolved ||
+        item.status == ReportStatus.closed) {
+      return (CitizenPalette.resolvedBg, CitizenPalette.resolvedFg);
+    }
+    return (CitizenPalette.progressBg, CitizenPalette.progressFg);
   }
 }

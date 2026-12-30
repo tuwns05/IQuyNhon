@@ -64,9 +64,19 @@ const envSchema = z
       return trimmed === '' ? undefined : trimmed;
     }, z.string().url().optional()),
     MINIO_ENDPOINT: optionalNonEmptyString,
+    MINIO_PUBLIC_URL: optionalNonEmptyString,
     MINIO_ACCESS_KEY: optionalNonEmptyString,
     MINIO_SECRET_KEY: optionalNonEmptyString,
     MINIO_BUCKET: optionalNonEmptyString,
+    MEDIA_MAX_VIDEO_SECONDS: z.preprocess((value) => {
+      if (value === '' || value === undefined) {
+        return 15;
+      }
+      if (typeof value === 'string' && !/^\d+$/.test(value.trim())) {
+        return Number.NaN;
+      }
+      return Number(value);
+    }, z.number().int().min(1).max(120)),
     JWT_ACCESS_SECRET: optionalNonEmptyString,
     JWT_ACCESS_EXPIRES_IN: z.preprocess(
       (value) => (value === '' || value === undefined ? '15m' : value),
@@ -115,9 +125,11 @@ export interface AppConfig {
   swaggerEnabled: boolean;
   databaseUrl: string | undefined;
   minioEndpoint: string | undefined;
+  minioPublicUrl: string | undefined;
   minioAccessKey: string | undefined;
   minioSecretKey: string | undefined;
   minioBucket: string | undefined;
+  mediaMaxVideoSeconds: number;
   jwtAccessSecret: string;
   jwtAccessExpiresIn: string;
   jwtRefreshExpiresInDays: number;
@@ -141,9 +153,11 @@ export function loadAppConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     swaggerEnabled: parsed.data.SWAGGER_ENABLED,
     databaseUrl: parsed.data.DATABASE_URL,
     minioEndpoint: parsed.data.MINIO_ENDPOINT,
+    minioPublicUrl: parsed.data.MINIO_PUBLIC_URL,
     minioAccessKey: parsed.data.MINIO_ACCESS_KEY,
     minioSecretKey: parsed.data.MINIO_SECRET_KEY,
     minioBucket: parsed.data.MINIO_BUCKET,
+    mediaMaxVideoSeconds: parsed.data.MEDIA_MAX_VIDEO_SECONDS,
     jwtAccessSecret:
       parsed.data.JWT_ACCESS_SECRET ?? DEV_DEFAULT_JWT_ACCESS_SECRET,
     jwtAccessExpiresIn: parsed.data.JWT_ACCESS_EXPIRES_IN,
