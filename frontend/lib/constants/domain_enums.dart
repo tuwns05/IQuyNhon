@@ -68,6 +68,7 @@ enum ReportStatus {
 
   static ReportStatus fromApiValue(String value) {
     final normalized = value.trim().toUpperCase();
+    if (normalized == 'PENDING') return ReportStatus.pendingApproval;
     return ReportStatus.values.firstWhere(
       (status) => status.apiValue == normalized,
       orElse: () => throw ArgumentError('Unknown ReportStatus: $value'),
@@ -77,6 +78,7 @@ enum ReportStatus {
   static ReportStatus? tryFromApiValue(String? value) {
     if (value == null || value.trim().isEmpty) return null;
     final normalized = value.trim().toUpperCase();
+    if (normalized == 'PENDING') return ReportStatus.pendingApproval;
     for (final status in ReportStatus.values) {
       if (status.apiValue == normalized) return status;
     }

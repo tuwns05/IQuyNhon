@@ -1,19 +1,130 @@
-// TODO: Refine status values to match final business workflow.
-export enum ReportStatus {
-  PENDING = 'PENDING',
-  IN_PROGRESS = 'IN_PROGRESS',
-  RESOLVED = 'RESOLVED',
-  CLOSED = 'CLOSED',
-  REJECTED = 'REJECTED',
+export {
+  REJECT_CODES,
+  REPORT_PRIORITIES,
+  REPORT_STATUSES,
+  REPORT_TYPES,
+  type RejectCode,
+  type ReportPriority,
+  type ReportStatusValue,
+  type ReportType,
+} from '../../../database/schema/enums.js';
+
+export const URBAN_AGENCY_CODES = [
+  'ENV',
+  'TRAFFIC',
+  'LIGHTING',
+  'WATER',
+  'GREENERY',
+  'URBAN_ORDER',
+] as const;
+
+export const DUPLICATE_RADIUS_METERS = 50;
+
+export interface NearbyDuplicateReport {
+  id: number;
+  title: string;
+  address: string;
+  status: string;
+  distanceMeters: number;
+  createdAt: Date;
 }
 
-// TODO: Add ORM decorators and domain relations
-// (categoryId, reporterId, assigneeId, wardCode, coordinates, media).
-export class ReportEntity {
-  id: string;
+export interface ReportLogItem {
+  id: number;
+  status: string;
+  progressPercent: number | null;
+  note: string | null;
+  imageUrl: string | null;
+  updatedByUserId: number;
+  updatedByName: string;
+  createdAt: Date;
+}
+
+export interface DispatcherReportItem {
+  id: number;
   title: string;
   description: string;
-  status: ReportStatus;
+  lat: number;
+  lng: number;
+  address: string;
+  wardName: string | null;
+  beforeImages: string[];
+  afterImages: string[];
+  thumbnailUrl: string | null;
+  isAnonymous: boolean;
+  status: string;
+  priority: string;
+  progressPercent: number;
+  upvoteCount: number;
+  rejectCode: string | null;
+  rejectReason: string | null;
+  reportType: string;
+  urgentStatus: string | null;
+  categoryId: number;
+  categoryName: string | null;
+  defaultAgencyId: number | null;
+  citizenId: number;
+  citizenName: string | null;
+  citizenPhone: string | null;
+  dispatcherId: number | null;
+  assignedAgencyId: number | null;
+  assignedAgencyCode: string | null;
+  assignedAgencyName: string | null;
+  handledByUserId: number | null;
+  startedAt: Date | null;
+  verifiedAt: Date | null;
+  dueDate: Date | null;
+  resolvedAt: Date | null;
   createdAt: Date;
-  updatedAt: Date;
+  duplicateCount: number;
+  duplicateReports: NearbyDuplicateReport[];
+}
+
+export interface DispatcherReportDetail extends DispatcherReportItem {
+  logs: ReportLogItem[];
+}
+
+export interface PaginatedReportsResponse {
+  items: DispatcherReportItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+export interface AgencyPerformanceStat {
+  agencyId: number;
+  code: string;
+  name: string;
+  hotline: string | null;
+  isActive: boolean;
+  totalAssigned: number;
+  inProgress: number;
+  pendingVerification: number;
+  resolved: number;
+  closed: number;
+  reopened: number;
+  overdue: number;
+  onTimeCompleted: number;
+  onTimeRate: number;
+}
+
+export interface DispatcherDashboardResponse {
+  summary: {
+    total: number;
+    pending: number;
+    inProgress: number;
+    pendingVerification: number;
+    resolved: number;
+    closed: number;
+    reopened: number;
+    rejected: number;
+    cancelled: number;
+    overdue: number;
+    urgentPending: number;
+    duplicateFlagged: number;
+  };
+  agencies: AgencyPerformanceStat[];
 }

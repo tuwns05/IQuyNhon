@@ -1,24 +1,30 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ReportStatus } from './entities/report.entity.js';
+import type { ReportStatusValue } from '../../database/schema/enums.js';
 
 @Injectable()
 export class ReportStatusPolicy {
-  private readonly transitions: Record<ReportStatus, readonly ReportStatus[]> = {
-    [ReportStatus.PENDING]: [ReportStatus.IN_PROGRESS, ReportStatus.REJECTED],
-    [ReportStatus.IN_PROGRESS]: [ReportStatus.RESOLVED, ReportStatus.REJECTED],
-    [ReportStatus.RESOLVED]: [ReportStatus.CLOSED, ReportStatus.IN_PROGRESS],
-    [ReportStatus.CLOSED]: [],
-    [ReportStatus.REJECTED]: [],
+  private readonly transitions: Record<
+    ReportStatusValue,
+    readonly ReportStatusValue[]
+  > = {
+    PENDING: ['IN_PROGRESS', 'REJECTED', 'CANCELLED'],
+    IN_PROGRESS: ['PENDING_VERIFICATION', 'REJECTED'],
+    PENDING_VERIFICATION: ['RESOLVED', 'IN_PROGRESS'],
+    RESOLVED: ['CLOSED', 'REOPENED'],
+    CLOSED: ['REOPENED'],
+    REOPENED: ['IN_PROGRESS', 'REJECTED'],
+    REJECTED: [],
+    CANCELLED: [],
   };
 
-  canTransition(from: ReportStatus, to: ReportStatus): boolean {
+  canTransition(from: ReportStatusValue, to: ReportStatusValue): boolean {
     return this.transitions[from].includes(to);
   }
 
-  assertTransition(from: ReportStatus, to: ReportStatus): void {
+  assertTransition(from: ReportStatusValue, to: ReportStatusValue): void {
     if (!this.canTransition(from, to)) {
       throw new BadRequestException(
-        `Invalid report status transition: ${from} -> ${to}`,
+        `Không thể chuyển trạng thái phản ánh từ ${from} sang ${to}`,
       );
     }
   }
