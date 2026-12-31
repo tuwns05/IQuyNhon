@@ -1,13 +1,25 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ReportStatusValue } from '../../database/schema/enums.js';
+import type { AuthUser } from '../../common/types/auth-user.interface.js';
+import type {
+  ReportStatusValue,
+} from '../../database/schema/enums.js';
 import { AgenciesRepository } from '../agencies/agencies.repository.js';
+import { CategoriesRepository } from '../categories/categories.repository.js';
+import { GeoService } from '../geo/geo.service.js';
 import type { ApproveReportDto } from './dto/approve-report.dto.js';
+import type { CancelReportDto } from './dto/cancel-report.dto.js';
+import type { CreateReportDto } from './dto/create-report.dto.js';
 import type { ListReportsQueryDto } from './dto/list-reports-query.dto.js';
+import type { MyReportsQueryDto } from './dto/my-reports-query.dto.js';
+import type { RateReportDto } from './dto/rate-report.dto.js';
 import type { RejectReportDto } from './dto/reject-report.dto.js';
+import type { ReopenReportDto } from './dto/reopen-report.dto.js';
+import type { UpdateReportDto } from './dto/update-report.dto.js';
 import type { VerifyReportDto } from './dto/verify-report.dto.js';
 import {
   DUPLICATE_RADIUS_METERS,
@@ -15,15 +27,33 @@ import {
   type DispatcherDashboardResponse,
   type DispatcherReportDetail,
   type DispatcherReportItem,
+  type MyReportItem,
   type NearbyDuplicateReport,
+  type PaginatedMyReportsResponse,
   type PaginatedReportsResponse,
+  type UpvoteResponse,
 } from './entities/report.entity.js';
 import { ReportStatusPolicy } from './report-status.policy.js';
 import {
   ReportsRepository,
   type GeoCandidateRow,
   type JoinedReportRow,
+  type UpdateReportPatch,
 } from './reports.repository.js';
+
+const PUBLIC_REPORT_STATUSES: readonly ReportStatusValue[] = [
+  'IN_PROGRESS',
+  'PENDING_VERIFICATION',
+  'RESOLVED',
+  'CLOSED',
+  'REOPENED',
+];
+
+const NON_UPVOTEABLE_STATUSES: readonly ReportStatusValue[] = [
+  'PENDING',
+  'REJECTED',
+  'CANCELLED',
+];
 
 export function haversineDistanceMeters(
   lat1: number,
@@ -51,6 +81,8 @@ export class ReportsService {
     private readonly reportsRepository: ReportsRepository,
     private readonly reportStatusPolicy: ReportStatusPolicy,
     private readonly agenciesRepository: AgenciesRepository,
+    private readonly geoService: GeoService,
+    private readonly categoriesRepository: CategoriesRepository,
   ) {}
 
   async getDashboard(): Promise<DispatcherDashboardResponse> {
@@ -228,21 +260,303 @@ export class ReportsService {
     };
   }
 
-  async findById(id: number): Promise<DispatcherReportDetail> {
-    const [row, logs, geoCandidates] = await Promise.all([
+  async listMyReports(
+    query: MyReportsQueryDto,
+    user: AuthUser,
+  ): Promise<PaginatedMyReportsResponse> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+
+    const [{ items, total }, geoCandidates] = await Promise.all([
+      this.reportsRepository.findMyReportsPaginated({
+        citizenId: user.id,
+        status: query.status,
+        page,
+        limit,
+      }),
+      this.reportsRepository.findActiveGeoCandidates(),
+    ]);
+
+    return {
+      items: items.map((row): MyReportItem => ({
+        ...this.mapJoinedReport(row, geoCandidates),
+        rating: row.report.rating,
+        feedbackNote: row.report.feedbackNote,
+        reopenReason: row.report.reopenReason,
+        reopenImages: row.report.reopenImages ?? null,
+        hasUpvoted: row.hasUpvoted,
+        handledByName: row.handledByName,
+      })),
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      },
+    };
+  }
+
+  async create(
+    dto: CreateReportDto,
+    user: AuthUser,
+  ): Promise<DispatcherReportDetail> {
+    const [geo, category] = await Promise.all([
+      this.geoService.reverseGeocode({
+        lat: dto.lat,
+        lng: dto.lng,
+        checkDuplicate: false,
+      }),
+      this.categoriesRepository.findByIdWithAgency(dto.categoryId),
+    ]);
+
+    if (!category) {
+      throw new BadRequestException(
+        `Không tìm thấy danh mục #${dto.categoryId}`,
+      );
+    }
+
+    const beforeImages = dto.beforeImages ?? [];
+    const created = await this.reportsRepository.createReport({
+      citizenId: user.id,
+      title: dto.title.trim(),
+      description: dto.description.trim(),
+      lat: dto.lat,
+      lng: dto.lng,
+      address: dto.address.trim(),
+      wardName: geo.wardName,
+      categoryId: dto.categoryId,
+      beforeImages,
+      thumbnailUrl: dto.thumbnailUrl ?? beforeImages[0] ?? null,
+      isAnonymous: dto.isAnonymous ?? false,
+    });
+
+    return this.findById(created.id, user);
+  }
+
+  async findById(
+    id: number,
+    user?: AuthUser,
+  ): Promise<DispatcherReportDetail> {
+    const [row, logs, geoCandidates, hasUpvoted] = await Promise.all([
       this.reportsRepository.findByIdWithRelations(id),
       this.reportsRepository.findLogsByReportId(id),
       this.reportsRepository.findActiveGeoCandidates(),
+      user
+        ? this.reportsRepository.hasUserUpvoted(id, user.id)
+        : Promise.resolve(false),
     ]);
 
     if (!row) {
       throw new NotFoundException(`Không tìm thấy phản ánh #${id}`);
     }
 
+    if (user) {
+      this.assertCanViewReport(row, user);
+    }
+
     return {
       ...this.mapJoinedReport(row, geoCandidates),
       logs,
+      rating: row.report.rating,
+      feedbackNote: row.report.feedbackNote,
+      reopenReason: row.report.reopenReason,
+      reopenImages: row.report.reopenImages ?? null,
+      hasUpvoted,
+      handledByName: row.handledByName,
     };
+  }
+
+  async update(
+    id: number,
+    dto: UpdateReportDto,
+    user: AuthUser,
+  ): Promise<DispatcherReportDetail> {
+    const existing = await this.reportsRepository.findByIdWithRelations(id);
+    if (!existing) {
+      throw new NotFoundException(`Không tìm thấy phản ánh #${id}`);
+    }
+
+    this.assertOwner(existing, user.id);
+
+    if (existing.report.status !== 'PENDING') {
+      throw new BadRequestException(
+        'Chỉ có thể chỉnh sửa phản ánh khi đang ở trạng thái chờ duyệt (PENDING)',
+      );
+    }
+
+    const patch: UpdateReportPatch = {};
+
+    if (dto.title !== undefined) {
+      patch.title = dto.title.trim();
+    }
+    if (dto.description !== undefined) {
+      patch.description = dto.description.trim();
+    }
+    if (dto.address !== undefined) {
+      patch.address = dto.address.trim();
+    }
+    if (dto.beforeImages !== undefined) {
+      patch.beforeImages = dto.beforeImages;
+    }
+    if (dto.thumbnailUrl !== undefined) {
+      patch.thumbnailUrl = dto.thumbnailUrl;
+    }
+    if (dto.isAnonymous !== undefined) {
+      patch.isAnonymous = dto.isAnonymous;
+    }
+
+    if (dto.lat !== undefined || dto.lng !== undefined) {
+      const nextLat = dto.lat ?? existing.report.lat;
+      const nextLng = dto.lng ?? existing.report.lng;
+      const geo = await this.geoService.reverseGeocode({
+        lat: nextLat,
+        lng: nextLng,
+        checkDuplicate: false,
+      });
+      patch.lat = nextLat;
+      patch.lng = nextLng;
+      patch.wardName = geo.wardName;
+    }
+
+    if (dto.categoryId !== undefined) {
+      const category = await this.categoriesRepository.findByIdWithAgency(
+        dto.categoryId,
+      );
+      if (!category) {
+        throw new BadRequestException(
+          `Không tìm thấy danh mục #${dto.categoryId}`,
+        );
+      }
+      patch.categoryId = dto.categoryId;
+    }
+
+    await this.reportsRepository.updateReport(id, {
+      userId: user.id,
+      patch,
+    });
+
+    return this.findById(id, user);
+  }
+
+  async cancel(
+    id: number,
+    dto: CancelReportDto,
+    user: AuthUser,
+  ): Promise<DispatcherReportDetail> {
+    const existing = await this.reportsRepository.findByIdWithRelations(id);
+    if (!existing) {
+      throw new NotFoundException(`Không tìm thấy phản ánh #${id}`);
+    }
+
+    this.assertOwner(existing, user.id);
+
+    const { status, reportType, handledByUserId } = existing.report;
+    const isAllowed =
+      status === 'PENDING' ||
+      (status === 'IN_PROGRESS' &&
+        reportType === 'URGENT' &&
+        handledByUserId === null);
+
+    if (!isAllowed) {
+      throw new BadRequestException(
+        'Chỉ có thể hủy phản ánh đang chờ duyệt hoặc phản ánh khẩn cấp chưa có cán bộ tiếp nhận',
+      );
+    }
+
+    this.reportStatusPolicy.assertTransition(status, 'CANCELLED');
+
+    await this.reportsRepository.cancelReport(id, {
+      userId: user.id,
+      note: dto.note,
+    });
+
+    return this.findById(id, user);
+  }
+
+  async upvote(id: number, user: AuthUser): Promise<UpvoteResponse> {
+    const existing = await this.reportsRepository.findByIdWithRelations(id);
+    if (!existing) {
+      throw new NotFoundException(`Không tìm thấy phản ánh #${id}`);
+    }
+
+    this.assertUpvoteable(existing);
+    return this.reportsRepository.addUpvote(id, user.id);
+  }
+
+  async removeUpvote(id: number, user: AuthUser): Promise<UpvoteResponse> {
+    const existing = await this.reportsRepository.findByIdWithRelations(id);
+    if (!existing) {
+      throw new NotFoundException(`Không tìm thấy phản ánh #${id}`);
+    }
+
+    this.assertUpvoteable(existing);
+    return this.reportsRepository.removeUpvote(id, user.id);
+  }
+
+  async rate(
+    id: number,
+    dto: RateReportDto,
+    user: AuthUser,
+  ): Promise<DispatcherReportDetail> {
+    const existing = await this.reportsRepository.findByIdWithRelations(id);
+    if (!existing) {
+      throw new NotFoundException(`Không tìm thấy phản ánh #${id}`);
+    }
+
+    this.assertOwner(existing, user.id);
+
+    if (existing.report.status !== 'RESOLVED') {
+      throw new BadRequestException(
+        'Chỉ có thể đánh giá phản ánh đã ở trạng thái đã xử lý (RESOLVED)',
+      );
+    }
+
+    const nextStatus = dto.rating >= 3 ? 'CLOSED' : 'REOPENED';
+    this.reportStatusPolicy.assertTransition(
+      existing.report.status,
+      nextStatus,
+    );
+
+    await this.reportsRepository.rateReport(id, {
+      userId: user.id,
+      rating: dto.rating,
+      feedbackNote: dto.feedbackNote?.trim() || null,
+      nextStatus,
+    });
+
+    return this.findById(id, user);
+  }
+
+  async reopen(
+    id: number,
+    dto: ReopenReportDto,
+    user: AuthUser,
+  ): Promise<DispatcherReportDetail> {
+    const existing = await this.reportsRepository.findByIdWithRelations(id);
+    if (!existing) {
+      throw new NotFoundException(`Không tìm thấy phản ánh #${id}`);
+    }
+
+    this.assertOwner(existing, user.id);
+
+    if (existing.report.status !== 'RESOLVED') {
+      throw new BadRequestException(
+        'Chỉ có thể mở lại phản ánh đã ở trạng thái đã xử lý (RESOLVED)',
+      );
+    }
+
+    this.reportStatusPolicy.assertTransition(
+      existing.report.status,
+      'REOPENED',
+    );
+
+    await this.reportsRepository.reopenReport(id, {
+      userId: user.id,
+      reopenReason: dto.reopenReason.trim(),
+      reopenImages: dto.reopenImages ?? null,
+    });
+
+    return this.findById(id, user);
   }
 
   async approve(
@@ -342,6 +656,58 @@ export class ReportsService {
 
   canChangeStatus(from: ReportStatusValue, to: ReportStatusValue): boolean {
     return this.reportStatusPolicy.canTransition(from, to);
+  }
+
+  private isPublicReport(row: JoinedReportRow): boolean {
+    const { status, reportType, urgentStatus } = row.report;
+    if (!PUBLIC_REPORT_STATUSES.includes(status)) {
+      return false;
+    }
+    return !(reportType === 'URGENT' && urgentStatus === 'UNVERIFIED');
+  }
+
+  private assertCanViewReport(row: JoinedReportRow, user: AuthUser): void {
+    if (user.role === 'dispatcher') {
+      return;
+    }
+    if (user.role === 'citizen') {
+      if (row.report.citizenId === user.id || this.isPublicReport(row)) {
+        return;
+      }
+      throw new ForbiddenException('Bạn không có quyền xem phản ánh này');
+    }
+    if (user.role === 'agency') {
+      if (
+        (user.agencyId !== null &&
+          row.report.assignedAgencyId === user.agencyId) ||
+        this.isPublicReport(row)
+      ) {
+        return;
+      }
+      throw new ForbiddenException('Bạn không có quyền xem phản ánh này');
+    }
+  }
+
+  private assertOwner(row: JoinedReportRow, userId: number): void {
+    if (row.report.citizenId !== userId) {
+      throw new ForbiddenException(
+        'Bạn không có quyền thao tác trên phản ánh của người khác',
+      );
+    }
+  }
+
+  private assertUpvoteable(row: JoinedReportRow): void {
+    const { status, reportType, urgentStatus } = row.report;
+    if (NON_UPVOTEABLE_STATUSES.includes(status)) {
+      throw new BadRequestException(
+        'Không thể đồng tình với phản ánh ở trạng thái hiện tại',
+      );
+    }
+    if (reportType === 'URGENT' && urgentStatus === 'UNVERIFIED') {
+      throw new BadRequestException(
+        'Không thể đồng tình với phản ánh khẩn cấp chưa được xác minh',
+      );
+    }
   }
 
   private findNearbyDuplicates(

@@ -9,8 +9,10 @@ import 'package:flutter_mvvm_riverpod/constants/domain_enums.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/model/auth_user.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/ui/state/authentication_state.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/ui/view_model/authentication_view_model.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/model/citizen_report_models.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/model/feed_models.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/provider/feed_providers.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/repository/citizen_report_repository.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_home_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_shell_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/community_feed_screen.dart';
@@ -29,6 +31,21 @@ class _FakeAuthViewModel extends AuthViewModel {
           email: 'citizen@iquynhon.vn',
           role: UserRole.citizen,
         ),
+      );
+}
+
+class _FakeCitizenReportRepository extends Fake
+    implements CitizenReportRepository {
+  @override
+  Future<MyReportsPage> getMyReports({
+    ReportStatus? status,
+    int page = 1,
+    int limit = 20,
+    CancelToken? cancelToken,
+  }) async =>
+      const MyReportsPage(
+        items: [],
+        meta: PaginationMeta(),
       );
 }
 
@@ -215,6 +232,8 @@ void main() {
         overrides: [
           authViewModelProvider.overrideWith(_FakeAuthViewModel.new),
           feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+          citizenReportRepositoryProvider
+              .overrideWithValue(_FakeCitizenReportRepository()),
         ],
         child: const MaterialApp(
           home: CitizenShellScreen(enableMapTiles: false),

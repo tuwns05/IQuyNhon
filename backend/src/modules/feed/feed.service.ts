@@ -65,6 +65,7 @@ export class FeedService {
         userId: user.id,
         visibleStatuses: resolveVisibleStatuses(user.role, query.status),
         countStatuses: resolveVisibleStatuses(user.role),
+        excludeUnverifiedUrgent: user.role !== 'dispatcher',
         categoryId: query.categoryId,
         wardName: query.wardName,
         reportType: query.reportType,
@@ -103,6 +104,7 @@ export class FeedService {
 
     return this.feedRepository.findMapMarkers({
       visibleStatuses,
+      excludeUnverifiedUrgent: user.role !== 'dispatcher',
       minLat: query.minLat,
       minLng: query.minLng,
       maxLat: query.maxLat,

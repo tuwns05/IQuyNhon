@@ -116,6 +116,53 @@ describe('FeedService & visibility policy', () => {
       expect.objectContaining({
         userId: CITIZEN.id,
         visibleStatuses: [...PUBLIC_FEED_STATUSES],
+        excludeUnverifiedUrgent: true,
+      }),
+    );
+  });
+
+  it('excludes unverified urgent reports for citizen and includes them for dispatcher in listReports', async () => {
+    const { service, findFeedReports } = createFeedService();
+
+    await service.listReports(CITIZEN, { page: 1, limit: 10 });
+    expect(findFeedReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        excludeUnverifiedUrgent: true,
+      }),
+    );
+
+    await service.listReports(DISPATCHER, { page: 1, limit: 10 });
+    expect(findFeedReports).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        excludeUnverifiedUrgent: false,
+      }),
+    );
+  });
+
+  it('excludes unverified urgent reports for citizen and includes them for dispatcher in listMapMarkers', async () => {
+    const { service, findMapMarkers } = createFeedService();
+
+    await service.listMapMarkers(CITIZEN, {
+      minLat: 13.7,
+      minLng: 109.15,
+      maxLat: 13.85,
+      maxLng: 109.3,
+    });
+    expect(findMapMarkers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        excludeUnverifiedUrgent: true,
+      }),
+    );
+
+    await service.listMapMarkers(DISPATCHER, {
+      minLat: 13.7,
+      minLng: 109.15,
+      maxLat: 13.85,
+      maxLng: 109.3,
+    });
+    expect(findMapMarkers).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        excludeUnverifiedUrgent: false,
       }),
     );
   });

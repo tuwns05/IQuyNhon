@@ -82,6 +82,37 @@ export interface DispatcherReportItem {
 
 export interface DispatcherReportDetail extends DispatcherReportItem {
   logs: ReportLogItem[];
+  rating: number | null;
+  feedbackNote: string | null;
+  reopenReason: string | null;
+  reopenImages: string[] | null;
+  hasUpvoted: boolean;
+  handledByName: string | null;
+}
+
+export interface UpvoteResponse {
+  reportId: number;
+  upvoteCount: number;
+  hasUpvoted: boolean;
+}
+
+export interface MyReportItem extends DispatcherReportItem {
+  rating: number | null;
+  feedbackNote: string | null;
+  reopenReason: string | null;
+  reopenImages: string[] | null;
+  hasUpvoted: boolean;
+  handledByName: string | null;
+}
+
+export interface PaginatedMyReportsResponse {
+  items: MyReportItem[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export interface PaginatedReportsResponse {

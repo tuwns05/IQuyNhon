@@ -7,6 +7,8 @@ import {
   eq,
   ilike,
   inArray,
+  isNull,
+  ne,
   or,
   sql,
   type SQL,
@@ -60,6 +62,7 @@ export interface FindFeedReportsParams {
   userId: number;
   visibleStatuses: ReportStatusValue[];
   countStatuses: ReportStatusValue[];
+  excludeUnverifiedUrgent?: boolean;
   categoryId?: number;
   wardName?: string;
   reportType?: ReportType;
@@ -71,6 +74,7 @@ export interface FindFeedReportsParams {
 
 export interface FindMapMarkersParams {
   visibleStatuses: ReportStatusValue[];
+  excludeUnverifiedUrgent?: boolean;
   minLat: number;
   minLng: number;
   maxLat: number;
@@ -221,12 +225,21 @@ export class FeedRepository {
   }
 
   private buildFilters(params: {
+    excludeUnverifiedUrgent?: boolean;
     categoryId?: number;
     wardName?: string;
     reportType?: ReportType;
     search?: string;
   }): SQL[] {
     const filters: SQL[] = [];
+    if (params.excludeUnverifiedUrgent) {
+      const expr = or(
+        ne(reports.reportType, 'URGENT'),
+        isNull(reports.urgentStatus),
+        ne(reports.urgentStatus, 'UNVERIFIED'),
+      );
+      if (expr) filters.push(expr);
+    }
     if (params.categoryId !== undefined) {
       filters.push(eq(reports.categoryId, params.categoryId));
     }
