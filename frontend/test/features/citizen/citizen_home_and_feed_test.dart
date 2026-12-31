@@ -11,12 +11,14 @@ import 'package:flutter_mvvm_riverpod/features/authentication/ui/state/authentic
 import 'package:flutter_mvvm_riverpod/features/authentication/ui/view_model/authentication_view_model.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/model/citizen_report_models.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/model/feed_models.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/model/news_article.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/provider/feed_providers.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/repository/citizen_report_repository.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_home_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_shell_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/community_feed_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/fullscreen_map_screen.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/ui/widgets/news_carousel_card.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/widgets/quy_nhon_hero_header.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,6 +261,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Đang xử lý'), findsOneWidget);
+    expect(find.byType(NewsCarouselCard), findsOneWidget);
+    expect(find.text(kQuyNhonNewsArticles.first.title), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text(AppStrings.navCommunityFeed).first);
@@ -323,6 +327,39 @@ void main() {
       tester.getCenter(find.byTooltip('Về trung tâm Quy Nhơn')).dy,
       greaterThan(400),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mobile CitizenHomeScreen renders NewsCarouselCard below reports',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+        ],
+        child: MaterialApp(
+          home: CitizenHomeScreen(
+            enableMapTiles: false,
+            onOpenReportsTab: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byType(NewsCarouselCard),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NewsCarouselCard), findsOneWidget);
+    expect(find.text(kQuyNhonNewsArticles.first.title), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

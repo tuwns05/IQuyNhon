@@ -14,6 +14,7 @@ import '../../common/ui/widgets/quy_nhon_map_view.dart';
 import '../model/feed_models.dart';
 import '../provider/feed_providers.dart';
 import 'fullscreen_map_screen.dart';
+import 'widgets/news_carousel_card.dart';
 import 'widgets/quy_nhon_hero_header.dart';
 
 /// Citizen home screen:
@@ -149,13 +150,19 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
               child: _buildLatestReportsCard(
                 context,
                 feedAsync,
                 feedQuery,
                 isWide: false,
               ),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 28),
+              child: NewsCarouselCard(isWide: false),
             ),
           ),
         ],
@@ -203,11 +210,18 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
                     const SizedBox(width: 28),
                     Expanded(
                       flex: 6,
-                      child: _buildMapCard(
-                        context,
-                        height: 580,
-                        interactive: true,
-                        mapAsync: mapAsync,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildMapCard(
+                            context,
+                            height: 500,
+                            interactive: true,
+                            mapAsync: mapAsync,
+                          ),
+                          const SizedBox(height: 20),
+                          const NewsCarouselCard(isWide: true),
+                        ],
                       ),
                     ),
                   ],
