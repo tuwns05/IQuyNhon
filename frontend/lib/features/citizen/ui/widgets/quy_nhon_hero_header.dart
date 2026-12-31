@@ -75,7 +75,7 @@ class QuyNhonHeroHeader extends StatelessWidget {
               Assets.quyNhonHeroBg,
               fit: BoxFit.cover,
               alignment: compact
-                  ? const Alignment(0, 0.08)
+                  ? const Alignment(0, -0.08)
                   : const Alignment(0, -0.74),
               gaplessPlayback: true,
               errorBuilder: (_, __, ___) => DecoratedBox(

@@ -268,7 +268,7 @@ class DispatcherReportItem {
       ReportPriority.tryFromApiValue(priority) ?? ReportPriority.medium;
 
   ReportStatus get statusEnum =>
-      ReportStatus.tryFromApiValue(status) ?? ReportStatus.pendingApproval;
+      ReportStatus.tryFromApiValue(status) ?? ReportStatus.pending;
 
   factory DispatcherReportItem.fromJson(Map<String, dynamic> json) {
     return DispatcherReportItem(

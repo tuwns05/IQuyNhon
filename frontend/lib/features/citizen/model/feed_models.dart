@@ -14,10 +14,14 @@ class FeedReport {
     required this.lng,
     required this.address,
     this.wardName,
+    this.description,
     this.thumbnailUrl,
     required this.status,
     this.reportType = ReportType.normal,
     this.categoryName,
+    this.assignedAgencyName,
+    this.upvoteCount = 0,
+    this.progressPercent = 0,
     required this.createdAt,
   });
 
@@ -27,10 +31,14 @@ class FeedReport {
   final double lng;
   final String address;
   final String? wardName;
+  final String? description;
   final String? thumbnailUrl;
   final ReportStatus status;
   final ReportType reportType;
   final String? categoryName;
+  final String? assignedAgencyName;
+  final int upvoteCount;
+  final int progressPercent;
   final DateTime createdAt;
 
   LatLng get position => LatLng(lat, lng);
@@ -66,12 +74,16 @@ class FeedReport {
         lng: (json['lng'] as num).toDouble(),
         address: (json['address'] as String?) ?? '',
         wardName: json['wardName'] as String?,
+        description: (json['description'] as String?)?.trim(),
         thumbnailUrl: json['thumbnailUrl'] as String?,
         status: ReportStatus.tryFromApiValue(json['status'] as String?) ??
             ReportStatus.inProgress,
         reportType: ReportType.tryFromApiValue(json['reportType'] as String?) ??
             ReportType.normal,
         categoryName: json['categoryName'] as String?,
+        assignedAgencyName: (json['assignedAgencyName'] as String?)?.trim(),
+        upvoteCount: (json['upvoteCount'] as num?)?.toInt() ?? 0,
+        progressPercent: (json['progressPercent'] as num?)?.toInt() ?? 0,
         createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
             DateTime.now(),
       );

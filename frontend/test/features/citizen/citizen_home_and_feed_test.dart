@@ -9,12 +9,16 @@ import 'package:flutter_mvvm_riverpod/constants/domain_enums.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/model/auth_user.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/ui/state/authentication_state.dart';
 import 'package:flutter_mvvm_riverpod/features/authentication/ui/view_model/authentication_view_model.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/model/citizen_report_models.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/model/feed_models.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/model/news_article.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/provider/feed_providers.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/repository/citizen_report_repository.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_home_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/citizen_shell_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/community_feed_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/fullscreen_map_screen.dart';
+import 'package:flutter_mvvm_riverpod/features/citizen/ui/widgets/news_carousel_card.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/widgets/quy_nhon_hero_header.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +36,21 @@ class _FakeAuthViewModel extends AuthViewModel {
       );
 }
 
+class _FakeCitizenReportRepository extends Fake
+    implements CitizenReportRepository {
+  @override
+  Future<MyReportsPage> getMyReports({
+    ReportStatus? status,
+    int page = 1,
+    int limit = 20,
+    CancelToken? cancelToken,
+  }) async =>
+      const MyReportsPage(
+        items: [],
+        meta: PaginationMeta(),
+      );
+}
+
 class _FakeFeedRepository implements FeedRepository {
   final List<FeedReport> _reports = [
     FeedReport(
@@ -41,9 +60,12 @@ class _FakeFeedRepository implements FeedRepository {
       lng: 109.2332,
       address: '124 Nguyễn Tất Thành, Quy Nhơn',
       wardName: 'Quy Nhơn',
+      description: 'Hố ga không có nắp đậy nguy hiểm cho người đi đường.',
       status: ReportStatus.inProgress,
       reportType: ReportType.urgent,
       categoryName: 'Hạ tầng giao thông',
+      assignedAgencyName: 'Giao thông và hạ tầng đường bộ',
+      upvoteCount: 14,
       createdAt: DateTime.now().subtract(const Duration(hours: 2)),
     ),
     FeedReport(
@@ -53,8 +75,11 @@ class _FakeFeedRepository implements FeedRepository {
       lng: 109.2142,
       address: '45 Lê Hồng Phong, Quy Nhơn Nam',
       wardName: 'Quy Nhơn Nam',
+      description: 'Nước đọng sâu sau mưa lớn gây khó khăn cho xe máy.',
       status: ReportStatus.resolved,
       categoryName: 'Hạ tầng giao thông',
+      assignedAgencyName: 'Giao thông và hạ tầng đường bộ',
+      upvoteCount: 9,
       createdAt: DateTime.now().subtract(const Duration(days: 1)),
     ),
     FeedReport(
@@ -64,8 +89,11 @@ class _FakeFeedRepository implements FeedRepository {
       lng: 109.2325,
       address: '80 Xuân Diệu, Quy Nhơn',
       wardName: 'Quy Nhơn',
+      description: 'Dãy đèn chiếu sáng ven biển bị tắt suốt 3 đêm.',
       status: ReportStatus.resolved,
       categoryName: 'Chiếu sáng công cộng',
+      assignedAgencyName: 'Chiếu sáng công cộng',
+      upvoteCount: 5,
       createdAt: DateTime.now().subtract(const Duration(days: 2)),
     ),
   ];
@@ -215,6 +243,8 @@ void main() {
         overrides: [
           authViewModelProvider.overrideWith(_FakeAuthViewModel.new),
           feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+          citizenReportRepositoryProvider
+              .overrideWithValue(_FakeCitizenReportRepository()),
         ],
         child: const MaterialApp(
           home: CitizenShellScreen(enableMapTiles: false),
@@ -225,6 +255,14 @@ void main() {
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(BottomAppBar), findsNothing);
+    expect(find.text('124 Nguyễn Tất Thành, Quy Nhơn'), findsOneWidget);
+    expect(
+      find.text('Hố ga không có nắp đậy nguy hiểm cho người đi đường.'),
+      findsOneWidget,
+    );
+    expect(find.text('Đang xử lý'), findsOneWidget);
+    expect(find.byType(NewsCarouselCard), findsOneWidget);
+    expect(find.text(kQuyNhonNewsArticles.first.title), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text(AppStrings.navCommunityFeed).first);
@@ -289,6 +327,39 @@ void main() {
       tester.getCenter(find.byTooltip('Về trung tâm Quy Nhơn')).dy,
       greaterThan(400),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mobile CitizenHomeScreen renders NewsCarouselCard below reports',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          feedRepositoryProvider.overrideWithValue(_FakeFeedRepository()),
+        ],
+        child: MaterialApp(
+          home: CitizenHomeScreen(
+            enableMapTiles: false,
+            onOpenReportsTab: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byType(NewsCarouselCard),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NewsCarouselCard), findsOneWidget);
+    expect(find.text(kQuyNhonNewsArticles.first.title), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
