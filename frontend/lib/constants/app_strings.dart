@@ -108,8 +108,8 @@ class AppStrings {
   static const String defaultUserName = 'Người dùng';
 
   // Citizen Navigation & Screens
-  static const String brandHeaderTitle = 'iGiaLai';
-  static const String brandHeaderSubtitle = 'Ý kiến & Phản ánh Quy Nhơn';
+  static const String brandHeaderTitle = 'iQuyNhơn';
+  static const String brandHeaderSubtitle = 'Ý kiến & Phản ánh của người dân';
   static const String navHome = 'Trang chủ';
   static const String navCommunityFeed = 'Phản ánh';
   static const String navMyReports = 'Của tôi';

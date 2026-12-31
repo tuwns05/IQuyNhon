@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,6 +11,7 @@ import '../../../extensions/build_context_extension.dart';
 import '../../../routing/routes.dart';
 import '../../../theme/app_colors.dart';
 import '../../../utils/utils.dart';
+import '../../common/location/device_location_service.dart';
 import '../../common/ui/widgets/quy_nhon_map_view.dart';
 import '../model/citizen_report_models.dart';
 import '../provider/citizen_report_providers.dart';
@@ -46,6 +48,7 @@ class CreateReportScreen extends ConsumerStatefulWidget {
 class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   final _formKey = GlobalKey<FormState>();
   final _picker = ImagePicker();
+  final _mapController = MapController();
 
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
@@ -60,6 +63,8 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
   String? _locationError;
   List<NearbyDuplicate> _nearbyDuplicates = const [];
   bool _isResolvingGeo = false;
+  bool _isLocating = false;
+  bool _hasPromptedAddressLocation = false;
   int _geoRequestId = 0;
 
   final List<_UploadedPhotoEntry> _photos = [];
@@ -94,10 +99,84 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
 
   @override
   void dispose() {
+    _mapController.dispose();
     _titleController.dispose();
     _descriptionController.dispose();
     _addressController.dispose();
     super.dispose();
+  }
+
+  Future<void> _fetchCurrentLocation({bool silentIfUnavailable = false}) async {
+    if (_isLocating) return;
+    setState(() => _isLocating = true);
+
+    try {
+      final result = await ref
+          .read(deviceLocationServiceProvider)
+          .requestAndFetchCurrentLocation();
+      if (!mounted) return;
+
+      if (!result.isSuccess || result.position == null) {
+        switch (result.failure) {
+          case LocationFailureReason.permissionDenied:
+            context.showWarningSnackBar(
+              'Bạn cần cho phép (Allow) quyền truy cập vị trí để tự động lấy địa chỉ hiện tại.',
+            );
+            break;
+          case LocationFailureReason.permissionDeniedForever:
+            context.showErrorSnackBar(
+              'Quyền vị trí đang bị chặn. Vui lòng bật lại quyền Vị trí trong cài đặt trình duyệt/thiết bị.',
+            );
+            break;
+          case LocationFailureReason.serviceDisabled:
+            context.showWarningSnackBar(
+              'Dịch vụ định vị (GPS) đang tắt. Vui lòng bật GPS để lấy vị trí hiện tại.',
+            );
+            break;
+          case LocationFailureReason.unavailable:
+          case null:
+            if (!silentIfUnavailable) {
+              context.showErrorSnackBar(
+                'Không thể lấy vị trí hiện tại. Bạn có thể chạm trực tiếp trên bản đồ để chọn.',
+              );
+            }
+            break;
+        }
+        return;
+      }
+
+      final position = result.position!;
+      await _onMapTap(position);
+      if (!mounted) return;
+
+      if (isWithinQuyNhonBounds(position.latitude, position.longitude)) {
+        try {
+          _mapController.move(position, 16.0);
+        } catch (_) {
+          // Safe fallback if map controller is not yet attached.
+        }
+      }
+
+      final resolvedAddress = result.streetAddress?.trim().isNotEmpty == true
+          ? result.streetAddress!.trim()
+          : (_locationError == null ? (_formattedArea ?? _wardName) : null);
+
+      if (resolvedAddress != null && resolvedAddress.isNotEmpty) {
+        _addressController.text = resolvedAddress;
+        _addressController.selection = TextSelection.collapsed(
+          offset: resolvedAddress.length,
+        );
+      }
+
+      if (_locationError == null &&
+          isWithinQuyNhonBounds(position.latitude, position.longitude)) {
+        context.showSuccessSnackBar('Đã lấy vị trí và địa chỉ hiện tại.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLocating = false);
+      }
+    }
   }
 
   Future<void> _onMapTap(LatLng point) async {
@@ -425,6 +504,29 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
                     strokeWidth: 2,
                     color: CitizenPalette.primaryEmerald,
                   ),
+                )
+              else
+                TextButton.icon(
+                  onPressed: _isLocating ? null : _fetchCurrentLocation,
+                  style: TextButton.styleFrom(
+                    foregroundColor: CitizenPalette.primaryEmerald,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 32),
+                  ),
+                  icon: _isLocating
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: CitizenPalette.primaryEmerald,
+                          ),
+                        )
+                      : const Icon(Icons.my_location_rounded, size: 16),
+                  label: const Text(
+                    'Vị trí của tôi',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
                 ),
             ],
           ),
@@ -444,6 +546,7 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
               width: double.infinity,
               child: QuyNhonMapView(
                 key: const ValueKey('create-report-map'),
+                mapController: _mapController,
                 initialTarget: _selectedPoint ?? kQuyNhonCenter,
                 initialZoom: _selectedPoint != null ? 15.5 : 13.5,
                 enableTiles: widget.enableMapTiles,
@@ -707,11 +810,38 @@ class _CreateReportScreenState extends ConsumerState<CreateReportScreen> {
             key: const ValueKey('report-address-field'),
             controller: _addressController,
             textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(
+            onTap: () {
+              if (!_isEditMode &&
+                  !_hasPromptedAddressLocation &&
+                  _addressController.text.trim().isEmpty &&
+                  !_isLocating) {
+                _hasPromptedAddressLocation = true;
+                _fetchCurrentLocation(silentIfUnavailable: true);
+              }
+            },
+            decoration: InputDecoration(
               labelText: 'Địa chỉ cụ thể *',
-              hintText: 'Số nhà, tên đường, gần mốc nào...',
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.place_outlined),
+              hintText: 'Chạm để lấy vị trí hiện tại hoặc nhập địa chỉ...',
+              border: const OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.place_outlined),
+              suffixIcon: IconButton(
+                key: const ValueKey('use-current-location-button'),
+                tooltip: 'Lấy địa chỉ hiện tại',
+                onPressed: _isLocating ? null : _fetchCurrentLocation,
+                icon: _isLocating
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: CitizenPalette.primaryEmerald,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.my_location_rounded,
+                        color: CitizenPalette.primaryEmerald,
+                      ),
+              ),
             ),
             validator: (value) {
               if ((value?.trim() ?? '').isEmpty) {

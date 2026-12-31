@@ -12,9 +12,24 @@ import 'package:flutter_mvvm_riverpod/features/citizen/model/citizen_report_mode
 import 'package:flutter_mvvm_riverpod/features/citizen/repository/citizen_report_repository.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/create_report_screen.dart';
 import 'package:flutter_mvvm_riverpod/features/citizen/ui/my_reports_screen.dart';
+import 'package:flutter_mvvm_riverpod/features/common/location/device_location_service.dart';
 import 'package:flutter_mvvm_riverpod/features/report_detail/ui/report_detail_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+class _FakeDeviceLocationService extends DeviceLocationService {
+  _FakeDeviceLocationService(this.result);
+
+  DeviceLocationResult result;
+  int callCount = 0;
+
+  @override
+  Future<DeviceLocationResult> requestAndFetchCurrentLocation() async {
+    callCount += 1;
+    return result;
+  }
+}
 
 class _FakeAuthViewModel extends AuthViewModel {
   @override
@@ -349,6 +364,13 @@ void main() {
         overrides: [
           authViewModelProvider.overrideWith(_FakeAuthViewModel.new),
           citizenReportRepositoryProvider.overrideWithValue(repo),
+          deviceLocationServiceProvider.overrideWithValue(
+            _FakeDeviceLocationService(
+              const DeviceLocationResult(
+                failure: LocationFailureReason.unavailable,
+              ),
+            ),
+          ),
         ],
         child: const MaterialApp(
           home: CreateReportScreen(enableMapTiles: false),
@@ -425,6 +447,13 @@ void main() {
         overrides: [
           authViewModelProvider.overrideWith(_FakeAuthViewModel.new),
           citizenReportRepositoryProvider.overrideWithValue(repo),
+          deviceLocationServiceProvider.overrideWithValue(
+            _FakeDeviceLocationService(
+              const DeviceLocationResult(
+                failure: LocationFailureReason.unavailable,
+              ),
+            ),
+          ),
         ],
         child: MaterialApp(
           home: CreateReportScreen(
@@ -612,6 +641,89 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Mã phản ánh không hợp lệ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'CreateReportScreen fills current address and resolves ward on GPS button / field tap',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final repo = _FakeCitizenReportRepository();
+    final locationService = _FakeDeviceLocationService(
+      const DeviceLocationResult(
+        position: LatLng(13.7792, 109.2332),
+        streetAddress: '124 Nguyễn Tất Thành, Quy Nhơn',
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authViewModelProvider.overrideWith(_FakeAuthViewModel.new),
+          citizenReportRepositoryProvider.overrideWithValue(repo),
+          deviceLocationServiceProvider.overrideWithValue(locationService),
+        ],
+        child: const MaterialApp(
+          home: CreateReportScreen(enableMapTiles: false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('report-address-field')));
+    await tester.pumpAndSettle();
+
+    expect(locationService.callCount, 1);
+    expect(repo.reverseGeocodeCalled, isTrue);
+    expect(find.text('124 Nguyễn Tất Thành, Quy Nhơn'), findsOneWidget);
+    expect(find.byKey(const ValueKey('resolved-ward-chip')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'CreateReportScreen shows permission warning when location permission denied',
+      (tester) async {
+    tester.view.physicalSize = const Size(430, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final repo = _FakeCitizenReportRepository();
+    final locationService = _FakeDeviceLocationService(
+      const DeviceLocationResult(
+        failure: LocationFailureReason.permissionDenied,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authViewModelProvider.overrideWith(_FakeAuthViewModel.new),
+          citizenReportRepositoryProvider.overrideWithValue(repo),
+          deviceLocationServiceProvider.overrideWithValue(locationService),
+        ],
+        child: const MaterialApp(
+          home: CreateReportScreen(enableMapTiles: false),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('use-current-location-button')));
+    await tester.pumpAndSettle();
+
+    expect(locationService.callCount, 1);
+    expect(find.textContaining('cho phép (Allow)'), findsOneWidget);
+
+    // User can still type manually afterwards.
+    await tester.enterText(
+      find.byKey(const ValueKey('report-address-field')),
+      '10 Xuân Diệu',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('10 Xuân Diệu'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

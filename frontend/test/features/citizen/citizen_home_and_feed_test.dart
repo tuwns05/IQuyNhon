@@ -58,9 +58,12 @@ class _FakeFeedRepository implements FeedRepository {
       lng: 109.2332,
       address: '124 Nguyễn Tất Thành, Quy Nhơn',
       wardName: 'Quy Nhơn',
+      description: 'Hố ga không có nắp đậy nguy hiểm cho người đi đường.',
       status: ReportStatus.inProgress,
       reportType: ReportType.urgent,
       categoryName: 'Hạ tầng giao thông',
+      assignedAgencyName: 'Giao thông và hạ tầng đường bộ',
+      upvoteCount: 14,
       createdAt: DateTime.now().subtract(const Duration(hours: 2)),
     ),
     FeedReport(
@@ -70,8 +73,11 @@ class _FakeFeedRepository implements FeedRepository {
       lng: 109.2142,
       address: '45 Lê Hồng Phong, Quy Nhơn Nam',
       wardName: 'Quy Nhơn Nam',
+      description: 'Nước đọng sâu sau mưa lớn gây khó khăn cho xe máy.',
       status: ReportStatus.resolved,
       categoryName: 'Hạ tầng giao thông',
+      assignedAgencyName: 'Giao thông và hạ tầng đường bộ',
+      upvoteCount: 9,
       createdAt: DateTime.now().subtract(const Duration(days: 1)),
     ),
     FeedReport(
@@ -81,8 +87,11 @@ class _FakeFeedRepository implements FeedRepository {
       lng: 109.2325,
       address: '80 Xuân Diệu, Quy Nhơn',
       wardName: 'Quy Nhơn',
+      description: 'Dãy đèn chiếu sáng ven biển bị tắt suốt 3 đêm.',
       status: ReportStatus.resolved,
       categoryName: 'Chiếu sáng công cộng',
+      assignedAgencyName: 'Chiếu sáng công cộng',
+      upvoteCount: 5,
       createdAt: DateTime.now().subtract(const Duration(days: 2)),
     ),
   ];
@@ -244,6 +253,12 @@ void main() {
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(BottomAppBar), findsNothing);
+    expect(find.text('124 Nguyễn Tất Thành, Quy Nhơn'), findsOneWidget);
+    expect(
+      find.text('Hố ga không có nắp đậy nguy hiểm cho người đi đường.'),
+      findsOneWidget,
+    );
+    expect(find.text('Đang xử lý'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text(AppStrings.navCommunityFeed).first);

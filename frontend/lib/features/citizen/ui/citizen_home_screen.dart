@@ -94,7 +94,7 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
-    final query = feedQuery(limit: 5, search: _searchQuery);
+    final query = feedQuery(limit: isWide ? 8 : 5, search: _searchQuery);
     final feedAsync = ref.watch(feedReportsProvider(query));
     final mapAsync = ref.watch(mapMarkersProvider(_mapQuery));
 
@@ -150,7 +150,12 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-              child: _buildLatestReportsCard(context, feedAsync, feedQuery),
+              child: _buildLatestReportsCard(
+                context,
+                feedAsync,
+                feedQuery,
+                isWide: false,
+              ),
             ),
           ),
         ],
@@ -179,30 +184,28 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1240),
+                constraints: const BoxConstraints(maxWidth: 1520),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      flex: 5,
-                      child: Column(
-                        children: [
-                          _buildQuickActionsCard(context),
-                          const SizedBox(height: 16),
-                          _buildLatestReportsCard(
-                              context, feedAsync, feedQuery),
-                        ],
+                      flex: 6,
+                      child: _buildLatestReportsCard(
+                        context,
+                        feedAsync,
+                        feedQuery,
+                        isWide: true,
                       ),
                     ),
-                    const SizedBox(width: 24),
+                    const SizedBox(width: 28),
                     Expanded(
                       flex: 6,
                       child: _buildMapCard(
                         context,
-                        height: 460,
+                        height: 580,
                         interactive: true,
                         mapAsync: mapAsync,
                       ),
@@ -350,87 +353,7 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
               ),
             ),
           ),
-          if (!interactive) ...[
-            const SizedBox(height: 12),
-            _buildQuickUtilityRow(context),
-          ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildQuickActionsCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: CitizenPalette.card(context),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: CitizenPalette.border(context)),
-      ),
-      child: _buildQuickUtilityRow(context),
-    );
-  }
-
-  Widget _buildQuickUtilityRow(BuildContext context) {
-    final items = [
-      (
-        label: AppStrings.quickHealth,
-        icon: Icons.medical_services_outlined,
-        onTap: () => _openFullScreenMap(FullscreenMapFilter.urgent),
-      ),
-      (
-        label: AppStrings.quickTraffic,
-        icon: Icons.directions_car_outlined,
-        onTap: () => _openFullScreenMap(FullscreenMapFilter.inProgress),
-      ),
-      (
-        label: AppStrings.quickAdmin,
-        icon: Icons.account_balance_outlined,
-        onTap: () => _openFullScreenMap(FullscreenMapFilter.all),
-      ),
-      (
-        label: AppStrings.quickReport,
-        icon: Icons.chat_bubble_outline_rounded,
-        onTap: widget.onOpenReportsTab,
-      ),
-    ];
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: items
-            .map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: OutlinedButton.icon(
-                  onPressed: item.onTap,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: context.primaryTextColor,
-                    side: BorderSide(color: CitizenPalette.border(context)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                  ),
-                  icon: Icon(
-                    item.icon,
-                    size: 16,
-                    color: CitizenPalette.primaryEmerald,
-                  ),
-                  label: Text(
-                    item.label,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            )
-            .toList(),
       ),
     );
   }
@@ -438,47 +361,89 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
   Widget _buildLatestReportsCard(
     BuildContext context,
     AsyncValue<FeedReportsPage> feedAsync,
-    FeedQuery feedQuery,
-  ) {
+    FeedQuery feedQuery, {
+    required bool isWide,
+  }) {
+    final totalCount = feedAsync.value?.totalAcrossStatuses ?? 0;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(isWide ? 22 : 16),
       decoration: BoxDecoration(
         color: CitizenPalette.card(context),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: CitizenPalette.border(context)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text(
-                  AppStrings.newsSectionTitle,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
+              Expanded(
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      AppStrings.newsSectionTitle,
+                      style: TextStyle(
+                        fontSize: isWide ? 19 : 16.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    if (totalCount > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: CitizenPalette.resolvedBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$totalCount phản ánh',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: CitizenPalette.resolvedFg,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              TextButton(
+              TextButton.icon(
                 onPressed: widget.onOpenReportsTab,
                 style: TextButton.styleFrom(
                   foregroundColor: CitizenPalette.primaryEmerald,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 34),
                 ),
-                child: const Text(
+                label: Text(
                   AppStrings.seeAll,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                  style: TextStyle(
+                    fontSize: isWide ? 14 : 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
+                icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+                iconAlignment: IconAlignment.end,
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: isWide ? 12 : 8),
           feedAsync.when(
             loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+              padding: EdgeInsets.symmetric(vertical: 28),
               child: Center(child: CircularProgressIndicator()),
             ),
             error: (_, __) => Padding(
@@ -504,7 +469,7 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
             data: (page) {
               if (page.items.isEmpty) {
                 return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Center(
                     child: Text(
                       AppStrings.emptyReportsFiltered,
@@ -519,28 +484,38 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
               return Column(
                 children: List.generate(page.items.length, (index) {
                   final item = page.items[index];
-                  final (tagBg, tagFg) = _statusColors(item);
+                  final (statusBg, statusFg) = _statusColors(item);
+                  final thumbSize = isWide ? 84.0 : 68.0;
+                  final addressText = _formatAddressWithWard(item);
+
                   return Column(
                     children: [
                       if (index > 0)
                         Divider(
-                          height: 20,
+                          height: isWide ? 24 : 20,
                           color: CitizenPalette.border(context),
                         ),
                       InkWell(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                         onTap: () => context
                             .push(Routes.reportDetailPath(item.idString)),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          padding: EdgeInsets.symmetric(
+                            vertical: isWide ? 12 : 8,
+                            horizontal: isWide ? 8 : 2,
+                          ),
                           child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                width: 48,
-                                height: 48,
+                                width: thumbSize,
+                                height: thumbSize,
                                 decoration: BoxDecoration(
-                                  color: tagBg,
-                                  borderRadius: BorderRadius.circular(12),
+                                  color: statusBg,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: CitizenPalette.border(context),
+                                  ),
                                 ),
                                 clipBehavior: Clip.antiAlias,
                                 child: ReportThumbnail(
@@ -548,68 +523,164 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
                                   fallbackIcon: item.isUrgent
                                       ? Icons.warning_amber_rounded
                                       : Icons.campaign_outlined,
-                                  fallbackColor: tagFg,
+                                  fallbackColor: statusFg,
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              SizedBox(width: isWide ? 16 : 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      item.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
+                                    if (isWide)
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              item.title,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 15.5,
+                                                fontWeight: FontWeight.w700,
+                                                height: 1.3,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          _buildStatusBadges(
+                                            item,
+                                            statusBg: statusBg,
+                                            statusFg: statusFg,
+                                          ),
+                                        ],
+                                      )
+                                    else ...[
+                                      Text(
+                                        item.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.3,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 4),
+                                      const SizedBox(height: 5),
+                                      _buildStatusBadges(
+                                        item,
+                                        statusBg: statusBg,
+                                        statusFg: statusFg,
+                                      ),
+                                    ],
+                                    if (item.description != null &&
+                                        item.description!.isNotEmpty) ...[
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        item.description!,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: isWide ? 13.5 : 12.5,
+                                          color: context.secondaryTextColor,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ],
+                                    if (addressText.isNotEmpty) ...[
+                                      const SizedBox(height: 7),
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Icon(
+                                            Icons.place_outlined,
+                                            size: isWide ? 15 : 14,
+                                            color:
+                                                CitizenPalette.primaryEmerald,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              addressText,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: isWide ? 13 : 12,
+                                                fontWeight: FontWeight.w500,
+                                                color:
+                                                    context.secondaryTextColor,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                    const SizedBox(height: 8),
                                     Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
+                                      spacing: 12,
+                                      runSpacing: 6,
                                       crossAxisAlignment:
                                           WrapCrossAlignment.center,
                                       children: [
-                                        Text(
-                                          item.timeAgoLabel,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: context.secondaryTextColor,
-                                          ),
-                                        ),
-                                        Text(
-                                          '•',
-                                          style: TextStyle(
-                                            color: context.secondaryTextColor,
-                                          ),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: tagBg,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            item.categoryName ??
-                                                item.status.label,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: tagFg,
+                                        if (item.categoryName != null &&
+                                            item.categoryName!.isNotEmpty)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: CitizenPalette.canvas(
+                                                context,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              border: Border.all(
+                                                color: CitizenPalette.border(
+                                                  context,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              item.categoryName!,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: context.primaryTextColor,
+                                              ),
                                             ),
                                           ),
+                                        if (item.assignedAgencyName != null &&
+                                            item.assignedAgencyName!.isNotEmpty)
+                                          _MetaInfoChip(
+                                            icon: Icons.engineering_outlined,
+                                            label: item.assignedAgencyName!,
+                                          ),
+                                        _MetaInfoChip(
+                                          icon: Icons.schedule_rounded,
+                                          label: item.timeAgoLabel,
+                                        ),
+                                        _MetaInfoChip(
+                                          icon: Icons.thumb_up_alt_outlined,
+                                          label: '${item.upvoteCount}',
                                         ),
                                       ],
                                     ),
                                   ],
                                 ),
                               ),
+                              if (isWide) ...[
+                                const SizedBox(width: 8),
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 24),
+                                  child: Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: context.secondaryTextColor,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -625,6 +696,66 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
     );
   }
 
+  Widget _buildStatusBadges(
+    FeedReport item, {
+    required Color statusBg,
+    required Color statusFg,
+  }) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        if (item.isUrgent)
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: 3,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.rambutan100.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: const Text(
+              'Khẩn cấp',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: AppColors.rambutan100,
+              ),
+            ),
+          ),
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 9,
+            vertical: 3,
+          ),
+          decoration: BoxDecoration(
+            color: statusBg,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            item.status.label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: statusFg,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _formatAddressWithWard(FeedReport item) {
+    final addr = item.address.trim();
+    final ward = item.wardName?.trim() ?? '';
+    if (addr.isEmpty) return ward;
+    if (ward.isEmpty || addr.toLowerCase().contains(ward.toLowerCase())) {
+      return addr;
+    }
+    return '$addr · $ward';
+  }
+
   (Color, Color) _statusColors(FeedReport item) {
     if (item.isUrgent) {
       return (
@@ -637,5 +768,37 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
       return (CitizenPalette.resolvedBg, CitizenPalette.resolvedFg);
     }
     return (CitizenPalette.progressBg, CitizenPalette.progressFg);
+  }
+}
+
+class _MetaInfoChip extends StatelessWidget {
+  const _MetaInfoChip({
+    required this.icon,
+    required this.label,
+  });
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13.5, color: context.secondaryTextColor),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: context.secondaryTextColor,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
