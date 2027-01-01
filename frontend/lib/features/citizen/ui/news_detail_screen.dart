@@ -18,7 +18,9 @@ class NewsDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
-    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final primaryText = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final bodyText = isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B);
+    final mutedText = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     final paragraphs = article.content
         .split('\n\n')
         .map((p) => p.trim())
@@ -30,7 +32,15 @@ class NewsDetailScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: CitizenPalette.canvas(context),
       appBar: AppBar(
-        title: const Text('Chi tiết tin tức'),
+        title: Text(
+          'Chi tiết tin tức',
+          style: TextStyle(
+            color: primaryText,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        iconTheme: IconThemeData(color: primaryText),
+        foregroundColor: primaryText,
         backgroundColor: CitizenPalette.card(context),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -107,14 +117,14 @@ class NewsDetailScreen extends StatelessWidget {
                               Icon(
                                 Icons.calendar_today_outlined,
                                 size: 14,
-                                color: onSurface.withValues(alpha: 0.65),
+                                color: mutedText,
                               ),
                               const SizedBox(width: 5),
                               Text(
                                 'Ngày đăng: ${article.publishedDate}',
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: onSurface.withValues(alpha: 0.7),
+                                  color: mutedText,
                                 ),
                               ),
                             ],
@@ -128,7 +138,7 @@ class NewsDetailScreen extends StatelessWidget {
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
                           height: 1.32,
-                          color: onSurface,
+                          color: primaryText,
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -143,7 +153,7 @@ class NewsDetailScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 15.5,
                             height: 1.65,
-                            color: onSurface.withValues(alpha: 0.9),
+                            color: bodyText,
                           ),
                         ),
                         if (i < paragraphs.length - 1)
@@ -161,7 +171,7 @@ class NewsDetailScreen extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
-                        color: onSurface,
+                        color: primaryText,
                       ),
                     ),
                   ),
@@ -223,7 +233,9 @@ class _RelatedArticleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final isDark = context.isDarkMode;
+    final primaryText = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final mutedText = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -256,7 +268,7 @@ class _RelatedArticleTile extends StatelessWidget {
                       fontSize: 14.5,
                       fontWeight: FontWeight.w600,
                       height: 1.32,
-                      color: onSurface,
+                      color: primaryText,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -265,14 +277,14 @@ class _RelatedArticleTile extends StatelessWidget {
                       Icon(
                         Icons.calendar_today_outlined,
                         size: 13,
-                        color: onSurface.withValues(alpha: 0.6),
+                        color: mutedText,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         article.publishedDate,
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: onSurface.withValues(alpha: 0.62),
+                          color: mutedText,
                         ),
                       ),
                     ],
@@ -300,28 +312,43 @@ class _ArticleImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isNetwork = imageAsset.startsWith('http://') ||
+        imageAsset.startsWith('https://');
+    if (isNetwork) {
+      return Image.network(
+        imageAsset,
+        fit: BoxFit.cover,
+        alignment: alignment,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => _fallback(),
+      );
+    }
     return Image.asset(
       imageAsset,
       fit: BoxFit.cover,
       alignment: alignment,
       gaplessPlayback: true,
-      errorBuilder: (_, __, ___) => DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF0F4C46),
-              Color(0xFF0E7C5B),
-            ],
-          ),
+      errorBuilder: (_, __, ___) => _fallback(),
+    );
+  }
+
+  Widget _fallback() {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF0F4C46),
+            Color(0xFF0E7C5B),
+          ],
         ),
-        child: Center(
-          child: Icon(
-            Icons.article_outlined,
-            color: Colors.white60,
-            size: iconSize,
-          ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.article_outlined,
+          color: Colors.white60,
+          size: iconSize,
         ),
       ),
     );

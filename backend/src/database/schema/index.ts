@@ -11,4 +11,5 @@ export * from './report-upvotes.schema.js';
 export * from './rescue-requests.schema.js';
 export * from './rescue-logs.schema.js';
 export * from './safety-checks.schema.js';
+export * from './news.schema.js';
 export * from './relations.js';

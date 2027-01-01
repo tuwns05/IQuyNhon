@@ -23,8 +23,12 @@ void main() {
       );
     });
 
-    test('redirects unauthenticated users to /login except /register', () {
+    test('redirects unauthenticated users to /public except auth routes', () {
       const state = AuthenticationState(status: AuthStatus.unauthenticated);
+      expect(
+        resolveAuthRedirect(authState: state, location: Routes.publicHome),
+        isNull,
+      );
       expect(
         resolveAuthRedirect(authState: state, location: Routes.login),
         isNull,
@@ -35,14 +39,14 @@ void main() {
       );
       expect(
         resolveAuthRedirect(authState: state, location: Routes.citizen),
-        Routes.login,
+        Routes.publicHome,
       );
       expect(
         resolveAuthRedirect(
           authState: state,
           location: Routes.reportDetailPath('abc'),
         ),
-        Routes.login,
+        Routes.publicHome,
       );
     });
 

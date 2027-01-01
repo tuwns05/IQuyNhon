@@ -1,6 +1,7 @@
 class Routes {
   Routes._();
 
+  static const publicHome = '/public';
   static const login = '/login';
   static const register = '/register';
   static const citizen = '/citizen';

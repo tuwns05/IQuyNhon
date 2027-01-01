@@ -10,6 +10,7 @@ import '../features/authentication/ui/view_model/authentication_view_model.dart'
 import '../features/citizen/ui/citizen_shell_screen.dart';
 import '../features/dispatcher/ui/dispatcher_shell_screen.dart';
 import '../features/field_officer/ui/field_officer_shell_screen.dart';
+import '../features/news/ui/public_dashboard_screen.dart';
 import '../features/profile/ui/appearances_screen.dart';
 import '../features/report_detail/ui/report_detail_screen.dart';
 import 'routes.dart';
@@ -79,14 +80,16 @@ String? resolveAuthRedirect({
     return null;
   }
 
-  final isAuthRoute = location == Routes.login || location == Routes.register;
+  final isPublicOrAuthRoute = location == Routes.publicHome ||
+      location == Routes.login ||
+      location == Routes.register;
 
   if (!authState.isAuthenticated) {
-    return isAuthRoute ? null : Routes.login;
+    return isPublicOrAuthRoute ? null : Routes.publicHome;
   }
 
   final roleHome = homeRouteForRole(authState.user!.role);
-  if (location == '/' || isAuthRoute) {
+  if (location == '/' || isPublicOrAuthRoute) {
     return roleHome;
   }
 
@@ -114,7 +117,7 @@ GoRouter router(Ref ref) {
   });
 
   final goRouter = GoRouter(
-    initialLocation: Routes.login,
+    initialLocation: Routes.publicHome,
     refreshListenable: authListenable,
     redirect: (context, state) {
       return resolveAuthRedirect(
@@ -123,6 +126,11 @@ GoRouter router(Ref ref) {
       );
     },
     routes: [
+      GoRoute(
+        path: Routes.publicHome,
+        pageBuilder: (context, state) =>
+            state.slidePage(const PublicDashboardScreen()),
+      ),
       GoRoute(
         path: Routes.login,
         pageBuilder: (context, state) => state.slidePage(const SignInScreen()),
