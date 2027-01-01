@@ -39,13 +39,15 @@ extension ThemeModeExtension on BuildContext {
 
   ThemeData get darkTheme => ThemeData.dark().copyWith(
         scaffoldBackgroundColor: AppColors.mono100,
-        colorScheme: Theme.of(this).colorScheme.copyWith(
-              brightness: Brightness.dark,
-              primary: AppColors.blueberry100,
-              error: AppColors.rambutan100,
-            ),
+        colorScheme: const ColorScheme.dark(
+          primary: AppColors.blueberry100,
+          error: AppColors.rambutan100,
+          surface: AppColors.mono100,
+          onSurface: AppColors.mono20,
+        ),
         textTheme: Theme.of(this).textTheme.apply(
               bodyColor: AppColors.mono20,
+              displayColor: AppColors.mono20,
             ),
       );
 

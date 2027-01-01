@@ -319,6 +319,25 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             ),
             Positioned(
               top: 8,
+              left: 8,
+              child: TextButton.icon(
+                onPressed: () => context.go(Routes.publicHome),
+                icon: Icon(
+                  Icons.arrow_back_rounded,
+                  size: 18,
+                  color: palette.ink2,
+                ),
+                label: Text(
+                  'Trang chủ',
+                  style: TextStyle(
+                    color: palette.ink2,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
               right: 8,
               child: IconButton(
                 tooltip: AppStrings.toggleThemeTooltip,

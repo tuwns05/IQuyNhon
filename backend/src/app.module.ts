@@ -11,6 +11,7 @@ import { FeedModule } from './modules/feed/feed.module.js';
 import { GeoModule } from './modules/geo/geo.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { MediaModule } from './modules/media/media.module.js';
+import { NewsModule } from './modules/news/news.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -27,6 +28,7 @@ import { UsersModule } from './modules/users/users.module.js';
     ReportsModule,
     FeedModule,
     MediaModule,
+    NewsModule,
     GeoModule,
     NotificationsModule,
     JobsModule,

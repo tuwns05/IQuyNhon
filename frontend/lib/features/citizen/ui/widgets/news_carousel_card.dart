@@ -236,31 +236,58 @@ class _NewsSlide extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset(
-                article.imageAsset,
-                fit: BoxFit.cover,
-                alignment: article.imageAlignment,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF0F4C46),
-                        Color(0xFF0E7C5B),
-                      ],
+              (article.imageAsset.startsWith('http://') ||
+                      article.imageAsset.startsWith('https://'))
+                  ? Image.network(
+                      article.imageAsset,
+                      fit: BoxFit.cover,
+                      alignment: article.imageAlignment,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xFF0F4C46),
+                              Color(0xFF0E7C5B),
+                            ],
+                          ),
+                        ),
+                        child: Center(
+                          child: Icon(
+                            Icons.article_outlined,
+                            color: Colors.white54,
+                            size: 48,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Image.asset(
+                      article.imageAsset,
+                      fit: BoxFit.cover,
+                      alignment: article.imageAlignment,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xFF0F4C46),
+                              Color(0xFF0E7C5B),
+                            ],
+                          ),
+                        ),
+                        child: Center(
+                          child: Icon(
+                            Icons.article_outlined,
+                            color: Colors.white54,
+                            size: 48,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Center(
-                    child: Icon(
-                      Icons.article_outlined,
-                      color: Colors.white54,
-                      size: 48,
-                    ),
-                  ),
-                ),
-              ),
               Positioned(
                 left: 0,
                 right: 0,

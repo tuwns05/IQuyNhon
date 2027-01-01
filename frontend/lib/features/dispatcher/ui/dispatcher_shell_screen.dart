@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../constants/app_strings.dart';
 import '../../../theme/app_theme.dart';
 import '../../authentication/ui/view_model/authentication_view_model.dart';
+import '../../news/provider/news_providers.dart';
 import '../../profile/ui/profile_screen.dart';
 import 'admin_management_screen.dart';
 import 'dispatcher_dashboard_screen.dart';
@@ -39,6 +40,7 @@ class _DispatcherShellScreenState extends ConsumerState<DispatcherShellScreen> {
     ref.invalidate(dispatcherAgenciesProvider);
     ref.invalidate(dispatcherCategoriesProvider);
     ref.invalidate(dispatcherUsersProvider);
+    ref.invalidate(newsListProvider);
   }
 
   @override

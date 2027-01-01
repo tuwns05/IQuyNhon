@@ -11,6 +11,7 @@ import '../../../extensions/build_context_extension.dart';
 import '../../../routing/routes.dart';
 import '../../../theme/app_colors.dart';
 import '../../common/ui/widgets/quy_nhon_map_view.dart';
+import '../../news/provider/news_providers.dart';
 import '../model/feed_models.dart';
 import '../provider/feed_providers.dart';
 import 'fullscreen_map_screen.dart';
@@ -159,10 +160,13 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
               ),
             ),
           ),
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 28),
-              child: NewsCarouselCard(isWide: false),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+              child: NewsCarouselCard(
+                isWide: false,
+                articles: ref.watch(displayNewsArticlesProvider),
+              ),
             ),
           ),
         ],
@@ -220,7 +224,10 @@ class _CitizenHomeScreenState extends ConsumerState<CitizenHomeScreen> {
                             mapAsync: mapAsync,
                           ),
                           const SizedBox(height: 20),
-                          const NewsCarouselCard(isWide: true),
+                          NewsCarouselCard(
+                            isWide: true,
+                            articles: ref.watch(displayNewsArticlesProvider),
+                          ),
                         ],
                       ),
                     ),

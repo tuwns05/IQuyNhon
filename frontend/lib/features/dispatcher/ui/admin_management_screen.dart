@@ -9,6 +9,7 @@ import '../repository/dispatcher_repository.dart';
 import 'view_model/dispatcher_providers.dart';
 import 'widgets/agency_performance_card.dart';
 import 'widgets/dispatcher_theme.dart';
+import 'widgets/news_management_tab.dart';
 
 class AdminManagementScreen extends ConsumerStatefulWidget {
   const AdminManagementScreen({super.key});
@@ -69,6 +70,7 @@ class _AdminManagementScreenState extends ConsumerState<AdminManagementScreen> {
                               AppStrings.tabCategories,
                               AppStrings.tabAgencies,
                               AppStrings.tabStaffAccounts,
+                              'Tin tức',
                             ],
                             selectedIndex: _selectedTab,
                             onChanged: (i) => setState(() => _selectedTab = i),
@@ -91,6 +93,16 @@ class _AdminManagementScreenState extends ConsumerState<AdminManagementScreen> {
                               ),
                               label: const Text(AppStrings.addStaffAccount),
                             ),
+                          if (_selectedTab == 3)
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  showNewsFormDialog(context, ref),
+                              icon: const Icon(
+                                Icons.post_add_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('Đăng tin tức'),
+                            ),
                         ],
                       )
                     : SingleChildScrollView(
@@ -100,6 +112,7 @@ class _AdminManagementScreenState extends ConsumerState<AdminManagementScreen> {
                             AppStrings.tabCategories,
                             AppStrings.tabAgencies,
                             AppStrings.tabStaffAccounts,
+                            'Tin tức',
                           ],
                           selectedIndex: _selectedTab,
                           onChanged: (i) => setState(() => _selectedTab = i),
@@ -113,6 +126,7 @@ class _AdminManagementScreenState extends ConsumerState<AdminManagementScreen> {
                     _CategoriesTab(),
                     _AgenciesTab(),
                     _StaffAccountsTab(),
+                    DispatcherNewsManagementTab(),
                   ],
                 ),
               ),
@@ -140,7 +154,16 @@ class _AdminManagementScreenState extends ConsumerState<AdminManagementScreen> {
                       icon: const Icon(Icons.person_add_alt_1_rounded),
                       label: const Text(AppStrings.addStaffAccount),
                     )
-                  : null,
+                  : _selectedTab == 3
+                      ? FloatingActionButton.extended(
+                          heroTag: 'add_news_fab',
+                          backgroundColor: DispatcherPalette.primaryBlue,
+                          foregroundColor: Colors.white,
+                          onPressed: () => showNewsFormDialog(context, ref),
+                          icon: const Icon(Icons.post_add_rounded),
+                          label: const Text('Đăng tin tức'),
+                        )
+                      : null,
     );
   }
 }
